@@ -876,7 +876,7 @@ class ScipySLSQP(_Solver):
             f"Stage-1 starts={len(starts)} (original + 2 bounded 5% wiggles); "
             f"finite_diff_rel_step={epsfcn:.3e} (fixed); "
             "Stage 2=FOM 20 / equalities only (up to 3 attempts); "
-            "Stage 3=governing residual (1 attempt); "
+            "Stage 3=governing residual (3 attempts); "
             f"Stage-3 C30 guard={'active' if guard is not None else 'inactive'}; "
             f"raw Psep >= {self.PSEP_MIN_MW:g} MW in all stages"
         )
@@ -1056,8 +1056,8 @@ class ScipySLSQP(_Solver):
                     iterations=iterations,
                 )
 
-        # Stage 3: one minimisation of governing residuals from the most
-        # promising available Stage 1/2 point. No finite-difference sweep.
+        # Stage 3: retain the best result across three complementary starts:
+        # the Stage-1/2 warm start, original x0 and a reproducible 5% wiggle.
         self._set_problem_type(2)
         stage3_start = stage2_start
         if candidate2 is not None and (
@@ -1065,35 +1065,82 @@ class ScipySLSQP(_Solver):
             or self._candidate_rank(candidate2) < self._candidate_rank(best_stage1[0])
         ):
             stage3_start = candidate2[0].copy()
-        print("\nStage 3: one governing-residual minimisation")
-        result3 = self._run_stage(
-            "governing residual",
-            self._residual,
-            guard_constraints,
-            epsfcn,
-            self.RESIDUAL_MAXITER,
-            stage3_start,
-        )
-        if result3 is None:
-            raise ProcessValueError(
-                "SLSQP governing-residual stage returned no valid point"
-            )
-        try:
-            _, eq_conf = self._evaluate(result3.x, equality_only=True)
-            eq = np.asarray(eq_conf[: self.meq], dtype=float)
-            raw_psep = self._raw_psep_from_state()
-        except (ValueError, ProcessValueError, FloatingPointError, RuntimeError) as exc:
-            raise ProcessValueError(
-                f"SLSQP Stage 3 final evaluation failed: {exc}"
-            ) from exc
-        if eq.size != self.meq or not np.all(np.isfinite(eq)):
-            raise ProcessValueError("Stage 3 produced invalid governing residuals")
 
-        x = np.asarray(result3.x, dtype=float).copy()
-        if (
-            float(np.max(np.abs(eq))) if eq.size else 0.0
-        ) <= self.ACCEPT_EQ_TOL and raw_psep >= self.PSEP_MIN_MW:
-            restored = self._full_result(result3)
+        random_start = self._stage1_starts(x0, self.bounds)[1]
+        stage3_starts = [
+            ("Stage 1/2 warm start", stage3_start),
+            ("original x0", x0),
+            ("bounded 5% random start", random_start),
+        ]
+        best_stage3 = None
+        print("\nStage 3: three governing-residual minimisations")
+        for attempt, (label, start) in enumerate(stage3_starts, start=1):
+            print(f"\n--- Stage 3 attempt {attempt}/3: {label} ---")
+            result3 = self._run_stage(
+                "governing residual",
+                self._residual,
+                guard_constraints,
+                epsfcn,
+                self.RESIDUAL_MAXITER,
+                start,
+            )
+            if result3 is None:
+                continue
+            try:
+                _, eq_conf = self._evaluate(result3.x, equality_only=True)
+                eq = np.asarray(eq_conf[: self.meq], dtype=float)
+                raw_psep = self._raw_psep_from_state()
+                if eq.size != self.meq or not np.all(np.isfinite(eq)):
+                    print("  Rejected: invalid equality residuals")
+                    continue
+                if raw_psep < self.PSEP_MIN_MW:
+                    print("  Rejected: raw separatrix power below physical minimum")
+                    continue
+                if guard is not None:
+                    c30 = float(self._constraint_30(result3.x)[0])
+                    if not np.isfinite(c30) or c30 < -self.ACCEPT_INEQ_TOL:
+                        print(f"  Rejected: C30 guard violated ({c30:.3e})")
+                        continue
+            except (
+                ValueError,
+                ProcessValueError,
+                FloatingPointError,
+                RuntimeError,
+            ) as exc:
+                print(f"  Rejected: Stage 3 final evaluation failed: {exc}")
+                continue
+
+            rmse = float(np.sqrt(np.mean(eq**2))) if eq.size else 0.0
+            eq_max = float(np.max(np.abs(eq))) if eq.size else 0.0
+            print(
+                f"  Verified: RMSE={rmse:.9g}, equality_max={eq_max:.9g}, "
+                f"SLSQP success={result3.success}"
+            )
+            if best_stage3 is None or rmse < best_stage3[0]:
+                best_stage3 = (
+                    rmse,
+                    eq_max,
+                    np.asarray(result3.x, dtype=float).copy(),
+                    int(result3.nit),
+                )
+                print("  New best Stage-3 residual")
+
+        if best_stage3 is None:
+            raise ProcessValueError(
+                "All three SLSQP Stage-3 attempts failed final verification"
+            )
+
+        rmse, eq_max, x, iterations = best_stage3
+        # Restore PROCESS model state at the selected endpoint, since the last
+        # attempt may have left it at another x.
+        _, eq_conf = self._evaluate(x, equality_only=True)
+        eq = np.asarray(eq_conf[: self.meq], dtype=float)
+        raw_psep = self._raw_psep_from_state()
+        print(
+            f"\nBest of three Stage-3 starts: RMSE={rmse:.9g}, equality_max={eq_max:.9g}"
+        )
+        if eq_max <= self.ACCEPT_EQ_TOL and raw_psep >= self.PSEP_MIN_MW:
+            restored = self._full_result(optimize.OptimizeResult(x=x))
             if restored is not None and restored[4] >= self.PSEP_MIN_MW:
                 ineq_max = restored[3][3]
                 problem_type = 0 if ineq_max <= self.ACCEPT_INEQ_TOL else 1
@@ -1101,24 +1148,33 @@ class ScipySLSQP(_Solver):
                 return self._accept(
                     *restored[:3],
                     problem_type=problem_type,
-                    iterations=result3.nit,
+                    iterations=iterations,
                 )
 
-        # Engineering inequalities may be undefined outside governing equilibrium.
+        # Engineering inequalities may be undefined outside equilibrium.
         conf = np.full(self.m, np.nan, dtype=float)
         conf[: self.meq] = eq
-        eq_rmse = float(np.sqrt(np.mean(eq**2))) if eq.size else 0.0
         print(
             "Stage 3 returned a governing-equation residual "
             "(physically admissible equilibrium not recovered)"
         )
         return self._accept(
             x,
-            eq_rmse,
+            float(np.sqrt(np.mean(eq**2))) if eq.size else 0.0,
             conf,
             problem_type=2,
-            iterations=result3.nit,
+            iterations=iterations,
         )
+
+
+class ScipySLSQPStage3Retry(ScipySLSQP):
+    """Experimental alias for the full three-stage solver with Stage-3 multistart.
+
+    Unlike the earlier Stage-3-only diagnostic solver, this runs Stages 1 and 2
+    to obtain a warm start, then attempts Stage 3 from the best Stage-1/2 point,
+    original x0 and a reproducible bounded 5% perturbation. An equilibrium
+    recovered in Stage 1 or Stage 2 is returned without running Stage 3.
+    """
 
 
 def get_solver(data: DataStructure, solver_name: str = "vmcon") -> _Solver:
@@ -1149,6 +1205,8 @@ def get_solver(data: DataStructure, solver_name: str = "vmcon") -> _Solver:
         solver = FSolve(data=data)
     elif solver_name == "scipy_slsqp":
         solver = ScipySLSQP(data=data)
+    elif solver_name == "scipy_slsqp_stage3_retry":
+        solver = ScipySLSQPStage3Retry(data=data)
     else:
         try:
             solver = load_external_solver(solver_name)
