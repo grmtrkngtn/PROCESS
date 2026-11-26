@@ -105,12 +105,13 @@ def test_exact_parsing(value, tmp_path, data_structure_obj):
     assert data_structure_obj.numerics.epsvmc == value
 
 
-def test_parse_input(tmp_path, data_structure_obj):
+@pytest.mark.parametrize("lower_bound", [0.5, 0.0, 1e-10])
+def test_parse_input(tmp_path, data_structure_obj, lower_bound):
     data_structure_obj.globals.fileprefix = _create_input_file(
         tmp_path,
         (
             "runtitle = my run title\ni_process_run_mode = -2\nepsvmc = 0.6\nboundl(1) "
-            "= 0.5"
+            f"= {lower_bound}"
         ),
     )
     init.init_process(data_structure_obj)
@@ -118,7 +119,7 @@ def test_parse_input(tmp_path, data_structure_obj):
     assert data_structure_obj.globals.runtitle == "my run title"
     assert data_structure_obj.numerics.i_process_run_mode == PROCESSRunMode.EVALUATION
     assert pytest.approx(data_structure_obj.numerics.epsvmc) == 0.6
-    assert pytest.approx(data_structure_obj.numerics.boundl[0]) == 0.5
+    assert data_structure_obj.numerics.boundl[0] == lower_bound
 
 
 def test_input_choices(tmp_path, data_structure_obj):
@@ -174,12 +175,13 @@ def test_input_float_when_int(tmp_path, data_structure_obj):
 
 def test_input_array(tmp_path, data_structure_obj):
     data_structure_obj.globals.fileprefix = _create_input_file(
-        tmp_path, ("boundl = 0.1, 0.2, 1.0, 0.0, 1.0e2")
+        tmp_path, ("f_nd_impurity_electrons = 0.1, 0.2, 1.0, 0.0, 1.0e2")
     )
 
     init.init_process(data_structure_obj)
     np.testing.assert_array_equal(
-        data_structure_obj.numerics.boundl[:6], [0.1, 0.2, 1.0, 0.0, 1.0e2, 0]
+        data_structure_obj.impurity_radiation.f_nd_impurity_electrons[:6],
+        [0.1, 0.2, 1.0, 0.0, 1.0e2, 0],
     )
 
 

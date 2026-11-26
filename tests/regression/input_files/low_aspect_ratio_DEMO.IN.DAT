@@ -154,7 +154,7 @@ icc = 90
 * JUSTIFICATION: Enforce number of cycles over lifetime
 
 *--------------------------Iteration Variables--------------------------*
-                    
+
 ixc= 2 
 b_plasma_toroidal_on_axis = 4.39689204035314951
 boundu(2) = 20.0
@@ -932,7 +932,7 @@ dia_tf_turn_coolant_channel = 0.010
 * DESCRIPTION:   diameter of He coil in TF winding (m)
 * JUSTIFICATION: 
 
-tftmp = 4.750
+temp_tf_operating = 4.750
 * DESCRIPTION:   Peak helium coolant temperature in tf coils and pf coils (k)
 * JUSTIFICATION: 
 

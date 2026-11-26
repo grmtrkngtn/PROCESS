@@ -594,18 +594,14 @@ class Power(Model):
                 * abs(self.data.pf_coil.c_pf_coil_turn_peak_input[idx_circuit])
                 / self.data.pf_power.pfckts
             )
-
-        #  PF wall plug power dissipated in power supply for ohmic heating (MW)
-        #  This is additional to that required for moving stored energy around
-        # p_pf_electric_supplies_mw = self.data.physics.p_plasma_ohmic_mw
-        # / self.data.pf_coil.etapsu
         # Account for the full electrical power required to supply inductive
         # ohmic heating to the plasma, including power-supply losses.
         wall_plug_ohmicmw = (
             self.data.physics.p_plasma_ohmic_mw / self.data.pf_coil.etapsu
         )
 
-        # Total mean wall plug power dissipated in PFC and CS power supplies. Issue #713
+        # Total mean PF/CS electrical demand, including inductive ohmic
+        # heating power, power-supply losses, and busbar losses.
         self.data.pf_coil.p_pf_electric_supplies_mw = wall_plug_ohmicmw + pfpowermw
 
         #  Output Section

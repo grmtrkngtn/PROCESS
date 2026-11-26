@@ -445,7 +445,6 @@ f_nd_impurity_electrons(9) = 0.0
 f_nd_impurity_electrons(10) = 0.0
 f_nd_impurity_electrons(11) = 0.0
 f_nd_impurity_electrons(12) = 0.0
-f_nd_impurity_electrons(13) = 0.00038
 f_nd_impurity_electrons(14) = 0.000005
 
 * Heat transport *
@@ -557,7 +556,7 @@ dx_tf_wp_insulation = 0.008
 dia_tf_turn_coolant_channel = 0.01
 
 * Helium coolant temperature [K]
-tftmp = 4.75
+temp_tf_operating = 4.75
 
 * Coolant fraction of TF cable [-]
 f_a_tf_turn_cable_space_extra_void = 0.3

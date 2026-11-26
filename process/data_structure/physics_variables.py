@@ -50,8 +50,13 @@ class PlasmaConfinementTransitionModel(IntEnum):
         """
         obj = int.__new__(cls, value)
         obj._value_ = value
-        obj.full_name = full_name
+        obj._full_name_ = full_name
         return obj
+
+    @DynamicClassAttribute
+    def full_name(self):
+        """The full name of the plasma confinement model."""
+        return self._full_name_
 
 
 @unique
@@ -96,6 +101,13 @@ class PlasmaCurrentModel(IntEnum):
     def full_name(self):
         """The full name of the plasma current model."""
         return self._full_name_
+
+    @classmethod
+    def _missing_(cls, value):
+        try:
+            return cls[value]
+        except KeyError:
+            raise ValueError(f"Illegal value of i_plasma_current: {value}") from None
 
 
 @unique
@@ -475,6 +487,13 @@ class ConfinementTimeModel(IntEnum):
         obj.mode = mode
         return obj
 
+    @classmethod
+    def _missing_(cls, value):
+        try:
+            return cls[value]
+        except KeyError:
+            raise ValueError(f"Illegal value for i_confinement_time: {value}") from None
+
 
 @unique
 class ConfinementRadiationLossModel(IntEnum):
@@ -503,6 +522,13 @@ class ConfinementRadiationLossModel(IntEnum):
         obj._value_ = value
         obj.description = description
         return obj
+
+    @classmethod
+    def _missing_(cls, value):
+        try:
+            return cls[value]
+        except KeyError:
+            raise ValueError(f"Illegal value of i_rad_loss: {value}") from None
 
 
 N_CONFINEMENT_SCALINGS = len(ConfinementTimeModel)
@@ -732,7 +758,7 @@ class PhysicsData:
     """leading coefficient for NB beta fraction"""
 
     b_plasma_surface_poloidal_average: float = 0.0
-    """Plasma surface average poloidal field (T)"""
+    """Plasma surface average poloidal field (⟨Bₚ(a)⟩) [T]"""
 
     b_plasma_toroidal_on_axis: float = 5.68
     """Plasma toroidal field on axis (Bᴛ(R₀)) [T] (`iteration variable 2`)"""
@@ -754,6 +780,12 @@ class PhysicsData:
 
     b_plasma_inboard_total: float = 0.0
     """Plasma inboard total magnetic field (Bₜₒₜ(R₀-a)) [T]"""
+
+    deg_b_plasma_outboard_flux_midplane: float = 0.0
+    """Plasma outboard midplane flux angle (tan⁻¹(⟨Bₚ(a)⟩/Bᴛ(R₀+a))) [deg]"""
+
+    deg_b_plasma_inboard_flux_midplane: float = 0.0
+    """Plasma inboard midplane flux angle (tan⁻¹(⟨Bₚ(a)⟩/Bᴛ(R₀-a))) [deg]"""
 
     e_plasma_magnetic_stored: float = 0.0
     """Plasma stored magnetic energy [J]"""
@@ -951,10 +983,16 @@ class PhysicsData:
     """H factors for an ignited plasma for each energy confinement time scaling law"""
 
     hfact: float = 1.0
-    """H factor on energy confinement times, radiation corrected (`iteration variable 10`)."""
+    """H factor on energy confinement times. (`iteration variable 10`)."""
 
-    hstar: float = 1.0
-    """H* non-radiation corrected H factor on energy confinement times"""
+    hfact_full_radiation: float = 1.0
+    """Full radiation corrected H factor on energy confinement times"""
+
+    hfact_core_radiation: float = 1.0
+    """Core radiation corrected H factor on energy confinement times"""
+
+    hfact_no_radiation: float = 1.0
+    """No radiation corrected H factor on energy confinement times"""
 
     t_plasma_energy_confinement_max: float = 10.0
     """Maximum allowed energy confinement time (s)"""
@@ -1539,6 +1577,9 @@ class PhysicsData:
 
     rad_fraction_total: float = 0.0
     """Radiation fraction total = SoL + LCFS radiation / total power deposited in plasma"""
+
+    i_alpha_ash: int = 0
+    """Thermal helium ash model (0 = fixed fraction, 1 = update between model passes)."""
 
     f_nd_alpha_thermal_electron: float = 0.1
     """Thermal alpha density/electron density (⟨n_αₜₕ⟩/⟨nₑ⟩)"""

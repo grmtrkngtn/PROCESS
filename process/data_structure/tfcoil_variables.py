@@ -154,21 +154,6 @@ class TFData:
     den_tf_coil_case: float = 8000.0
     """density of coil case (kg/m3)"""
 
-    dcond: list[float] = field(
-        default_factory=lambda: np.array([
-            6080.0,
-            6080.0,
-            6070.0,
-            6080.0,
-            6080.0,
-            8500.0,
-            6070.0,
-            8500.0,
-            8500.0,
-        ])
-    )
-    """density of superconductor type given by i_tf_sc_mat/i_cs_superconductor/i_pf_superconductor (kg/m3)"""
-
     den_tf_wp_turn_insulation: float = 1800.0
     """density of conduit + ground-wall insulation (kg/m3)"""
 
@@ -344,8 +329,9 @@ class TFData:
     conditions (A/m²).
     """
 
-    j_tf_wp_temp_margin: float = 0.0
-    """j_tf_wp_temp_margin : allowable TF coil winding pack current density, for specified temperature margin (A/m²)"""
+    j_tf_wp_temp_margin_min: float = 0.0
+    """j_tf_wp_temp_margin_min : allowable TF coil winding pack current density at the
+    minimum temperature margin (A/m²)"""
 
     j_crit_str_0: list[float] = field(
         default_factory=lambda: np.array([
@@ -631,8 +617,8 @@ class TFData:
     tfsao: float = 0.0
     """area of the outboard TF coil legs (m2)"""
 
-    tftmp: float = 4.5
-    """peak helium coolant temperature in TF coils and PF coils (K)"""
+    temp_tf_operating: float = 4.5
+    """Operating temperature of the TF coil [K]"""
 
     dx_tf_inboard_out_toroidal: float = 1.0
     """Inboard leg toroidal thickness at outer edge (m)"""

@@ -360,7 +360,7 @@ n_tf_wp_layers = 10 * Number of layers in TF coil; Only used if `i_tf_turns_inte
 ripple_b_tf_plasma_edge_max = 0.6 * maximum allowable toroidal field ripple amplitude at plasma edge (%)
 t_tf_superconductor_quench = 22.533699189386805 * fast discharge time for TF coil in event of quench (s) (`iteration variable 56`)
 n_tf_coils = 16 * Number of TF coils (default = 50 for stellarators); Number of TF coils outer legs for ST
-tftmp    = 4.750 * peak helium coolant temperature in TF coils and PF coils (K)
+temp_tf_operating    = 4.750 * peak helium coolant temperature in TF coils and PF coils (K)
 dx_tf_turn_insulation = 2.0d-3 * conduit insulation thickness (m)
 dr_tf_nose_case = 0.2389490183923842 * inboard TF coil case outer (non-plasma side) thickness (m) (`iteration variable 57`)
 dx_tf_turn_steel = 0.008000000000000002 * TF coil turn steel conduit case thickness (m) (`iteration variable 58`)

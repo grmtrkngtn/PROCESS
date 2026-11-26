@@ -39,7 +39,6 @@ import click
 
 import process  # noqa: F401
 from process.core import constants, init
-from process.core.data_structure import obsolete_vars as ov
 from process.core.data_structure.base import DataStructure
 from process.core.io.cli_tools import LazyGroup, help_opt, indat_opt
 from process.core.io.mfile import MFile
@@ -109,6 +108,7 @@ from process.models.physics.profiles import (
     ElectronTemperatureProfile,
     IonTemperatureProfile,
 )
+from process.models.physics.radiation_power import PlasmaRadiation
 from process.models.physics.scrape_off_layer import ScrapeOffLayer
 from process.models.power import Power, PumpingPowerModelTypes
 from process.models.pulse import Pulse
@@ -344,7 +344,7 @@ class SingleRun:
         self.input_file = Path(input_file)
         self.data = data_structure or DataStructure()
 
-        self.validate_input(update_obsolete)
+        self.update_obsolete = update_obsolete
         logging_model_handler.clear_logs()
         self.set_filenames(filepath_out)
         self.initialise()
@@ -431,7 +431,7 @@ class SingleRun:
 
         initialise_imprad(self.data)
         # Reads in input file
-        init.init_process(self.data)
+        init.init_process(self.data, self.update_obsolete)
 
         # Order optimisation parameters (arbitrary order in input file)
         # Ensures consistency and makes output comparisons more straightforward
@@ -495,124 +495,6 @@ class SingleRun:
         with open(self.mfile_path, "a", encoding="utf-8") as mfile_file:
             mfile_file.write("***********************************************")
             mfile_file.writelines(input_lines)
-
-    def validate_input(self, replace_obsolete: bool = False):
-        """Checks the input IN.DAT file for any obsolete variables in the OBS_VARS dict
-        contained within obsolete_variables.py.
-        If obsolete variables are found, and if `replace_obsolete` is set to True,
-        they are either removed or replaced by their updated names as specified
-        in the OBS_VARS dictionary.
-
-        Raises
-        ------
-        ValueError
-            If obsolete variables are present in the input file.
-        """
-        obsolete_variables = ov.OBS_VARS
-        obsolete_vars_help_message = ov.OBS_VARS_HELP
-
-        filename = self.input_file
-        variables_in_in_dat = []
-        modified_lines = []
-        changes_made = []  # To store details of the changes
-
-        with open(filename) as file:
-            for line in file:
-                # Skip comment lines or lines without an assignment
-                if line.startswith("*") or "=" not in line:
-                    modified_lines.append(line)
-                    continue
-
-                # Extract the variable name before the separator
-                raw_variable_name = line.split("=", 1)[0].strip()
-                # handle cases where the variable name might have parentheses
-                variable_name = (
-                    raw_variable_name.split("(", 1)[0]
-                    if "(" in raw_variable_name
-                    else raw_variable_name
-                )
-
-                # Check if the variable is obsolete and needs replacing
-                if variable_name in obsolete_variables:
-                    replacement = obsolete_variables.get(variable_name)
-                    if replace_obsolete:
-                        # Prepare replacement or removal
-                        if replacement is None:
-                            # If no replacement is defined, comment out the line
-                            modified_lines.append(f"* Obsolete: {line}")
-                            changes_made.append(
-                                f"Commented out obsolete variable: {variable_name}"
-                            )
-                        else:
-                            if isinstance(replacement, list):
-                                # Raise an error if replacement is a list
-                                replacement_str = ", ".join(replacement)
-                                raise ValueError(
-                                    f"The variable '{variable_name}' is obsolete and "
-                                    "should be replaced by the following variables: "
-                                    f"{replacement_str}. "
-                                    "Please set their values accordingly."
-                                )
-                            # Replace obsolete variable
-                            modified_line = line.replace(variable_name, replacement, 1)
-                            modified_lines.append(
-                                f"* Replaced '{variable_name}' with "
-                                f"'{replacement}'\n{modified_line}"
-                            )
-                            changes_made.append(
-                                f"Replaced '{variable_name}' with '{replacement}'"
-                            )
-                            variables_in_in_dat.append(variable_name)
-                    else:
-                        # If replacement is False, add the line as-is
-                        modified_lines.append(line)
-                        variables_in_in_dat.append(variable_name)
-                else:
-                    modified_lines.append(line)
-
-        obs_vars_in_in_dat = [
-            var for var in variables_in_in_dat if var in obsolete_variables
-        ]
-
-        if obs_vars_in_in_dat:
-            if replace_obsolete:
-                # If replace_obsolete is True, write the modified content to the file
-                with open(filename, "w") as file:
-                    file.writelines(modified_lines)
-                print(
-                    "The IN.DAT file has been updated to replace or "
-                    "comment out obsolete variables."
-                )
-                print("Summary of changes made:")
-                for change in changes_made:
-                    print(f" - {change}")
-            else:
-                # Only print the report if replace_obsolete is False
-                message = (
-                    "The IN.DAT file contains obsolete variables "
-                    "from the OBS_VARS dictionary. "
-                    "The obsolete variables in your IN.DAT file are: "
-                    f"{obs_vars_in_in_dat}. "
-                    "Either remove these or replace them with "
-                    "their updated variable names. "
-                )
-                for obs_var in obs_vars_in_in_dat:
-                    replacement = obsolete_variables.get(obs_var)
-                    if replacement is None:
-                        message += (
-                            f"\n\n{obs_var} is an obsolete variable "
-                            "and needs to be removed."
-                        )
-                    else:
-                        message += (
-                            f"\n\n{obs_var} is an obsolete variable "
-                            f"and needs to be replaced by {replacement}."
-                        )
-                    message += f" {obsolete_vars_help_message.get(obs_var, '')}"
-                raise ValueError(message)
-
-        else:
-            print("The IN.DAT file does not contain any obsolete variables.")
 
     def validate_user_model(self):
         """Checks that a user-created model has been injected correctly
@@ -707,6 +589,10 @@ class Models:
             sauter_bootstrap=self.sauter_bootstrap_current,
         )
         self.plasma_confinement = PlasmaConfinementTime()
+        self.plasma_radiation = PlasmaRadiation(
+            plasma_profile=self.plasma_profile,
+            data_structure=self.data,
+        )
         self.plasma_transition = PlasmaConfinementTransition()
         self.plasma_current = PlasmaCurrent()
         self.plasma_fields = PlasmaFields()
@@ -731,6 +617,7 @@ class Models:
             scrape_off_layer=self.scrape_off_layer,
             plasma_reactions=self.plasma_reactions,
             beam_reactions=self.beam_reactions,
+            plasma_radiation=self.plasma_radiation,
         )
         self.physics_detailed = DetailedPhysics(
             plasma_profile=self.plasma_profile,
@@ -832,6 +719,7 @@ class Models:
             self.scrape_off_layer,
             self.neoclassics,
             self.plasma_inductance,
+            self.plasma_radiation,
             self.ne_profile,
             self.te_profile,
             self.ti_profile,

@@ -15,6 +15,7 @@ import process
 from process.core import constants, process_output
 from process.core.exceptions import ProcessValidationError
 from process.core.input import parse_input_file
+from process.core.io.in_dat.base import InDat
 from process.core.solver import iteration_variables
 from process.core.solver.constraints import ConstraintManager
 from process.data_structure.blanket_variables import BlktModelTypes
@@ -23,7 +24,6 @@ from process.data_structure.build_variables import (
     InboardBlanketConfiguration,
     TFCSRadialConfiguration,
 )
-from process.data_structure.impurity_radiation_variables import N_IMPURITIES
 from process.data_structure.numerics import FiguresOfMerit, PROCESSRunMode
 from process.data_structure.pfcoil_variables import PFConductorModel
 from process.data_structure.physics_variables import (
@@ -52,7 +52,7 @@ if TYPE_CHECKING:
     from process.core.data_structure.base import DataStructure
 
 
-def init_process(data: DataStructure):
+def init_process(data: DataStructure, update_obsolete: bool = False):
     """Routine that calls the initialisation routines
 
     This routine calls the main initialisation routines that set
@@ -65,8 +65,11 @@ def init_process(data: DataStructure):
     # Creating and open the files MFile and OUTFile
     process_output.OutputFileManager.open_files(data.globals.output_prefix)
 
-    # Input any desired new initial values
-    inputs = parse_input_file(data)
+    filename = data.globals.fileprefix
+    # InDat reads in and updates obsolete variables if requested
+    in_dat = InDat(filename=filename, update_obsolete=update_obsolete)
+
+    inputs = parse_input_file(data, in_dat)
 
     # Set active constraints
     set_active_constraints(data)
@@ -75,7 +78,7 @@ def init_process(data: DataStructure):
     set_device_type(data)
 
     # Check input data for errors/ambiguities
-    check_process(inputs, data)
+    check_process(data, inputs)
 
     run_summary(data)
 
@@ -245,7 +248,7 @@ def run_summary(data: DataStructure):
         )
 
 
-def check_process(inputs, data):  # noqa: ARG001
+def check_process(data, _inputs):
     """Routine to reset specific variables if certain options are
     being used
 
@@ -258,6 +261,20 @@ def check_process(inputs, data):  # noqa: ARG001
         If there is a problem with the contents of the input file.
         See individual ProcessValidationError instances for more details.
     """
+    if data.physics.i_alpha_ash == 1:
+        if not 1.0 <= data.constraints.f_t_alpha_energy_confinement_min <= 10.0:
+            raise ProcessValidationError(
+                "The prescribed helium ash ratio must be in [1, 10]"
+            )
+        if data.ife.ife or data.stellarator.istell != StellaratorModel.DISABLED:
+            raise ProcessValidationError(
+                "The repeated helium ash update requires a tokamak"
+            )
+        if 62 in data.numerics.icc or 109 in data.numerics.ixc:
+            raise ProcessValidationError(
+                "Remove C62 and IXC 109 for the helium ash update"
+            )
+
     # Check that there are sufficient iteration variables
     if data.numerics.n_iteration_variables < data.numerics.n_equality_constraints:
         raise ProcessValidationError(
@@ -407,12 +424,6 @@ def check_process(inputs, data):  # noqa: ARG001
             " f_nd_alpha_thermal_electron (itv 109) and not f_nd_impurity_electrons(2)."
             "f_nd_impurity_electrons(2) should be removed from the input file,"
             " or set to the default value 0.1D0."
-        )
-
-    # Impurity fractions
-    for imp in range(N_IMPURITIES):
-        data.impurity_radiation.f_nd_impurity_electron_array[imp] = (
-            data.impurity_radiation.f_nd_impurity_electrons[imp]
         )
 
     # Stop the run if j_tf_coil_full_area is used as an optimisation variable
@@ -1179,10 +1190,10 @@ def check_process(inputs, data):  # noqa: ARG001
     if (
         SuperconductorModel(data.tfcoil.i_tf_sc_mat).sc_type
         == SuperconductorType.LOW_TEMPERATURE
-        and data.tfcoil.tftmp > 10.0
+        and data.tfcoil.temp_tf_operating > 10.0
     ):
         raise ProcessValidationError(
-            "The LTS conductor temperature (tftmp) has to be lower than 10"
+            "The LTS conductor temperature (temp_tf_operating) has to be lower than 10"
         )
 
     # PF coil resistivity is zero if superconducting
@@ -1289,8 +1300,10 @@ def check_process(inputs, data):  # noqa: ARG001
         )
 
     # Cold end of the cryocooler should be colder than the TF
-    if data.tfcoil.temp_tf_cryo > data.tfcoil.tftmp:
-        raise ProcessValidationError("temp_tf_cryo should be lower than tftmp")
+    if data.tfcoil.temp_tf_cryo > data.tfcoil.temp_tf_operating:
+        raise ProcessValidationError(
+            "temp_tf_cryo should be lower than temp_tf_operating"
+        )
 
     # Cannot use TF coil strain limit if i_str_wp is off:
     if (

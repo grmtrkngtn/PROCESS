@@ -12,12 +12,11 @@ import numba as nb
 import numpy as np
 
 import process.models.physics.fusion_reactions as reactions
-import process.models.physics.radiation_power as physics_funcs
 from process.core import constants
 from process.core import process_output as po
 from process.core.exceptions import ProcessValueError
 from process.core.model import Model
-from process.data_structure.impurity_radiation_variables import N_IMPURITIES
+from process.data_structure.impurity_radiation_variables import N_ION_SPECIES, IonSpecies
 from process.data_structure.physics_variables import (
     CurrentProfileIndexModel,
     PlasmaIgnitionModel,
@@ -54,6 +53,7 @@ if TYPE_CHECKING:
     from process.models.physics.plasma_fields import PlasmaFields
     from process.models.physics.plasma_geometry import PlasmaGeom
     from process.models.physics.plasma_profiles import PlasmaProfile
+    from process.models.physics.radiation_power import PlasmaRadiation
     from process.models.physics.scrape_off_layer import ScrapeOffLayer
 
 logger = logging.getLogger(__name__)
@@ -208,6 +208,7 @@ class Physics(Model):
         scrape_off_layer: ScrapeOffLayer,
         plasma_reactions: PlasmaReactions,
         beam_reactions: BeamReactions,
+        plasma_radiation: PlasmaRadiation,
     ):
         self.outfile = constants.NOUT
         self.mfile = constants.MFILE
@@ -227,6 +228,7 @@ class Physics(Model):
         self.scrape_off_layer = scrape_off_layer
         self.plasma_reactions = plasma_reactions
         self.beam_reactions = beam_reactions
+        self.plasma_radiation = plasma_radiation
 
     def output(self) -> None:
         """Output plasma physics information."""
@@ -234,24 +236,6 @@ class Physics(Model):
         self.calculate_stored_thermal_energy_profiles()
         self.outplas()
         self.outtim()
-
-    def output_species_radiation_power_density(self) -> None:
-        """Output the specific radiation power of each supported ion species."""
-        species_powers = impurity_radiation.ImpurityRadiation(
-            self.plasma_profile, self.data
-        ).calculate_species_radiation_powers()
-        for (label, (_, p_mw)), attribute in zip(
-            species_powers.items(),
-            impurity_radiation.SPECIES_POWER_ATTRIBUTES,
-            strict=True,
-        ):
-            po.ovarre(
-                self.outfile,
-                f"{label} total radiation power [MW]",
-                f"({attribute})",
-                p_mw,
-                "OP ",
-            )
 
     def run(self):
         """Routine to calculate tokamak plasma physics information
@@ -429,6 +413,20 @@ class Physics(Model):
         # Calculate total magnetic field at the inboard [T]
         self.data.physics.b_plasma_inboard_total = (
             self.fields.calculate_total_magnetic_field(
+                b_plasma_toroidal=self.data.physics.b_plasma_inboard_toroidal,
+                b_plasma_poloidal=self.data.physics.b_plasma_surface_poloidal_average,
+            )
+        )
+
+        self.data.physics.deg_b_plasma_outboard_flux_midplane = (
+            self.fields.calculate_plasma_magnetic_flux_angle(
+                b_plasma_toroidal=self.data.physics.b_plasma_outboard_toroidal,
+                b_plasma_poloidal=self.data.physics.b_plasma_surface_poloidal_average,
+            )
+        )
+
+        self.data.physics.deg_b_plasma_inboard_flux_midplane = (
+            self.fields.calculate_plasma_magnetic_flux_angle(
                 b_plasma_toroidal=self.data.physics.b_plasma_inboard_toroidal,
                 b_plasma_poloidal=self.data.physics.b_plasma_surface_poloidal_average,
             )
@@ -709,57 +707,7 @@ class Physics(Model):
 
         # Calculate radiation power
 
-        radpwrdata = physics_funcs.calculate_radiation_powers(
-            self.plasma_profile,
-            self.data.physics.nd_plasma_electron_on_axis,
-            self.data.physics.rminor,
-            self.data.physics.b_plasma_toroidal_on_axis,
-            self.data.physics.aspect,
-            self.data.physics.alphan,
-            self.data.physics.alphat,
-            self.data.physics.tbeta,
-            self.data.physics.temp_plasma_electron_on_axis_kev,
-            self.data.physics.f_sync_reflect,
-            self.data.physics.rmajor,
-            self.data.physics.kappa,
-            self.data.physics.vol_plasma,
-            self.data,
-        )
-        self.data.physics.pden_plasma_sync_vol_avg_mw = (
-            radpwrdata.pden_plasma_sync_vol_avg_mw
-        )
-        self.data.physics.pden_plasma_core_rad_reduced_vol_avg_mw = (
-            radpwrdata.pden_plasma_core_rad_reduced_vol_avg_mw
-        )
-        self.data.physics.pden_plasma_core_rad_vol_avg_mw = (
-            radpwrdata.pden_plasma_core_rad_vol_avg_mw
-        )
-        self.data.physics.pden_plasma_edge_rad_vol_avg_mw = (
-            radpwrdata.pden_plasma_edge_rad_vol_avg_mw
-        )
-        self.data.physics.pden_plasma_rad_vol_avg_mw = (
-            radpwrdata.pden_plasma_rad_vol_avg_mw
-        )
-
-        self.data.physics.p_plasma_sync_mw = (
-            self.data.physics.pden_plasma_sync_vol_avg_mw * self.data.physics.vol_plasma
-        )
-        self.data.physics.p_plasma_core_rad_reduced_mw = (
-            self.data.physics.pden_plasma_core_rad_reduced_vol_avg_mw
-            * self.data.physics.vol_plasma
-        )
-
-        self.data.physics.p_plasma_core_rad_mw = (
-            self.data.physics.pden_plasma_core_rad_vol_avg_mw
-            * self.data.physics.vol_plasma
-        )
-        self.data.physics.p_plasma_edge_rad_mw = (
-            self.data.physics.pden_plasma_edge_rad_vol_avg_mw
-            * self.data.physics.vol_plasma
-        )
-        self.data.physics.p_plasma_rad_mw = (
-            self.data.physics.pden_plasma_rad_vol_avg_mw * self.data.physics.vol_plasma
-        )
+        self.plasma_radiation.run()
 
         # Calculate ohmic power
         (
@@ -837,7 +785,14 @@ class Physics(Model):
             confinement_time_data.t_ion_energy_confinement
         )
         self.data.physics.p_plasma_loss_mw = confinement_time_data.p_plasma_loss_mw
-        self.data.physics.hstar = confinement_time_data.hstar
+
+        self.data.physics.hfact_full_radiation = (
+            confinement_time_data.hfact_full_radiation
+        )
+        self.data.physics.hfact_core_radiation = (
+            confinement_time_data.hfact_core_radiation
+        )
+        self.data.physics.hfact_no_radiation = confinement_time_data.hfact_no_radiation
 
         # Total transport power from scaling law (MW)
         self.data.physics.p_electron_transport_loss_mw = (
@@ -1065,21 +1020,6 @@ class Physics(Model):
             )
         )
 
-        self.data.physics.f_p_plasma_rad_sync = (
-            self.data.physics.p_plasma_sync_mw / self.data.physics.p_plasma_rad_mw
-            if self.data.physics.p_plasma_rad_mw > 0.0
-            else 0.0
-        )
-        self.data.physics.f_p_plasma_rad_ions = (
-            1.0 - self.data.physics.f_p_plasma_rad_sync
-        )
-        self.data.physics.f_p_plasma_rad_impurities = (
-            self.data.physics.p_plasma_rad_impurities_mw
-            / self.data.physics.p_plasma_rad_mw
-            if self.data.physics.p_plasma_rad_mw > 0.0
-            else 0.0
-        )
-
         self.data.physics.rad_fraction_total = (
             self.data.physics.f_p_plasma_separatrix_rad
             + (1.0e0 - self.data.physics.f_p_plasma_separatrix_rad)
@@ -1121,8 +1061,8 @@ class Physics(Model):
                     " is at least notable"
                 )
 
-            impurity_frac = self.data.impurity_radiation.f_nd_impurity_electron_array[
-                self.data.reinke.impvardiv - 1
+            impurity_frac = self.data.impurity_radiation.f_nd_impurity_electrons[
+                self.data.reinke.impvardiv
             ]
             po.write(
                 self.outfile,
@@ -1192,6 +1132,17 @@ class Physics(Model):
         ProcessValueError
            If znfuel is negative
         """
+        # Jon Maddock's lagged ash update. The first pass uses the input ash
+        # fraction to seed composition before the source and confinement exist.
+        physics = self.data.physics
+        if physics.i_alpha_ash == 1 and physics.t_energy_confinement > 0.0:
+            physics.f_nd_alpha_thermal_electron = (
+                self.data.constraints.f_t_alpha_energy_confinement_min
+                * physics.t_energy_confinement
+                * physics.fusden_alpha_total_vol_avg
+                / physics.nd_plasma_electrons_vol_avg
+            )
+
         # Alpha ash portion
         self.data.physics.nd_plasma_alphas_thermal_vol_avg = (
             self.data.physics.nd_plasma_electrons_vol_avg
@@ -1241,18 +1192,22 @@ class Physics(Model):
 
         # ======================================================================
 
-        # Sum of Zi.ni for all impurity ions (those with charge > helium)
+        # Sum of Zi.ni for all impurity ions
         znimp = 0.0
-        for imp in range(N_IMPURITIES):
-            if self.data.impurity_radiation.impurity_arr_z[imp] > 2:
-                znimp += impurity_radiation.calculate_average_charge_at_temp(
-                    imp,
-                    np.array([self.data.physics.temp_plasma_electron_vol_avg_kev]),
-                    self.data,
-                ).squeeze() * (
-                    self.data.impurity_radiation.f_nd_impurity_electron_array[imp]
-                    * self.data.physics.nd_plasma_electrons_vol_avg
-                )
+        for species in IonSpecies:
+            if not species.is_impurity:
+                continue
+
+            znimp += impurity_radiation.calculate_average_charge_at_temp(
+                imp_element_index=species.index,
+                temp_electron_kev=np.array([
+                    self.data.physics.temp_plasma_electron_vol_avg_kev
+                ]),
+                data=self.data,
+            ).squeeze() * (
+                self.data.impurity_radiation.f_nd_impurity_electrons[species.index]
+                * self.data.physics.nd_plasma_electrons_vol_avg
+            )
 
         # ======================================================================
 
@@ -1287,8 +1242,8 @@ class Physics(Model):
 
         # Set hydrogen and helium relative impurity densities for
         # radiation calculations
-        self.data.impurity_radiation.f_nd_impurity_electron_array[
-            impurity_radiation.element2index("H_", self.data)
+        self.data.impurity_radiation.f_nd_impurity_electrons[
+            IonSpecies.HYDROGEN.index
         ] = (
             self.data.physics.nd_plasma_protons_vol_avg
             + (
@@ -1299,9 +1254,7 @@ class Physics(Model):
             + self.data.physics.nd_beam_ions
         ) / self.data.physics.nd_plasma_electrons_vol_avg
 
-        self.data.impurity_radiation.f_nd_impurity_electron_array[
-            impurity_radiation.element2index("He", self.data)
-        ] = (
+        self.data.impurity_radiation.f_nd_impurity_electrons[IonSpecies.HELIUM.index] = (
             self.data.physics.f_plasma_fuel_helium3
             * self.data.physics.nd_plasma_fuel_ions_vol_avg
             / self.data.physics.nd_plasma_electrons_vol_avg
@@ -1312,10 +1265,10 @@ class Physics(Model):
 
         # Total impurity density
         self.data.physics.nd_plasma_impurities_vol_avg = 0.0
-        for imp in range(N_IMPURITIES):
-            if self.data.impurity_radiation.impurity_arr_z[imp] > 2:
+        for species in IonSpecies:
+            if species.is_impurity:
                 self.data.physics.nd_plasma_impurities_vol_avg += (
-                    self.data.impurity_radiation.f_nd_impurity_electron_array[imp]
+                    self.data.impurity_radiation.f_nd_impurity_electrons[species.index]
                     * self.data.physics.nd_plasma_electrons_vol_avg
                 )
 
@@ -1335,21 +1288,15 @@ class Physics(Model):
         # Set some relative impurity density variables
         # for the benefit of other routines
         self.data.physics.f_nd_plasma_carbon_electron = (
-            self.data.impurity_radiation.f_nd_impurity_electron_array[
-                impurity_radiation.element2index("C_", self.data)
-            ]
+            self.data.impurity_radiation.f_nd_impurity_electrons[IonSpecies.CARBON.index]
         )
         self.data.physics.f_nd_plasma_oxygen_electron = (
-            self.data.impurity_radiation.f_nd_impurity_electron_array[
-                impurity_radiation.element2index("O_", self.data)
-            ]
+            self.data.impurity_radiation.f_nd_impurity_electrons[IonSpecies.OXYGEN.index]
         )
         self.data.physics.f_nd_plasma_iron_argon_electron = (
-            self.data.impurity_radiation.f_nd_impurity_electron_array[
-                impurity_radiation.element2index("Fe", self.data)
-            ]
-            + self.data.impurity_radiation.f_nd_impurity_electron_array[
-                impurity_radiation.element2index("Ar", self.data)
+            self.data.impurity_radiation.f_nd_impurity_electrons[IonSpecies.IRON.index]
+            + self.data.impurity_radiation.f_nd_impurity_electrons[
+                IonSpecies.ARGON.index
             ]
         )
 
@@ -1359,9 +1306,9 @@ class Physics(Model):
         # Calculation should be Σ(nᵢZᵢ²) / Σ(nᵢZᵢ),
         # but ne = Σ(nᵢZᵢ) through quasineutrality
         self.data.physics.n_charge_plasma_effective_vol_avg = 0.0
-        for imp in range(N_IMPURITIES):
+        for imp in range(N_ION_SPECIES):
             self.data.physics.n_charge_plasma_effective_vol_avg += (
-                self.data.impurity_radiation.f_nd_impurity_electron_array[imp]
+                self.data.impurity_radiation.f_nd_impurity_electrons[imp]
                 * impurity_radiation.calculate_average_charge_at_temp(
                     imp,
                     np.array([self.data.physics.temp_plasma_electron_vol_avg_kev]),
@@ -1427,13 +1374,15 @@ class Physics(Model):
             + (self.data.physics.nd_plasma_protons_vol_avg * constants.M_PROTON_AMU)
             + (self.data.physics.m_beam_amu * self.data.physics.nd_beam_ions)
         )
-        for imp in range(N_IMPURITIES):
-            if self.data.impurity_radiation.impurity_arr_z[imp] > 2:
-                self.data.physics.m_ions_total_amu += (
-                    self.data.physics.nd_plasma_electrons_vol_avg
-                    * self.data.impurity_radiation.f_nd_impurity_electron_array[imp]
-                    * self.data.impurity_radiation.m_impurity_amu_array[imp]
-                )
+        for species in IonSpecies:
+            if not species.is_impurity:
+                continue
+
+            self.data.physics.m_ions_total_amu += (
+                self.data.physics.nd_plasma_electrons_vol_avg
+                * self.data.impurity_radiation.f_nd_impurity_electrons[species.index]
+                * species.mass_amu
+            )
 
         self.data.physics.m_ions_total_amu /= (
             self.data.physics.nd_plasma_ions_total_vol_avg
@@ -1477,18 +1426,22 @@ class Physics(Model):
                 / constants.M_TRITON_AMU
             )
         ) / self.data.physics.nd_plasma_electrons_vol_avg
-        for imp in range(N_IMPURITIES):
-            if self.data.impurity_radiation.impurity_arr_z[imp] > 2:
-                self.data.physics.n_charge_plasma_effective_mass_weighted_vol_avg += (
-                    self.data.impurity_radiation.f_nd_impurity_electron_array[imp]
-                    * impurity_radiation.calculate_average_charge_at_temp(
-                        imp,
-                        np.array([self.data.physics.temp_plasma_electron_vol_avg_kev]),
-                        self.data,
-                    ).squeeze()
-                    ** 2
-                    / self.data.impurity_radiation.m_impurity_amu_array[imp]
-                )
+        for species in IonSpecies:
+            if not species.is_impurity:
+                continue
+
+            self.data.physics.n_charge_plasma_effective_mass_weighted_vol_avg += (
+                self.data.impurity_radiation.f_nd_impurity_electrons[species.index]
+                * impurity_radiation.calculate_average_charge_at_temp(
+                    imp_element_index=species.index,
+                    temp_electron_kev=np.array([
+                        self.data.physics.temp_plasma_electron_vol_avg_kev
+                    ]),
+                    data=self.data,
+                ).squeeze()
+                ** 2
+                / species.mass_amu
+            )
 
         # ======================================================================
 
@@ -1745,9 +1698,9 @@ class Physics(Model):
         zeff_profile = np.zeros_like(self.plasma_profile.teprofile.profile_y)
         for i in range(len(zeff_profile)):
             zeff_profile[i] = 0.0
-            for imp in range(N_IMPURITIES):
+            for imp in range(N_ION_SPECIES):
                 zeff_profile[i] += (
-                    self.data.impurity_radiation.f_nd_impurity_electron_array[imp]
+                    self.data.impurity_radiation.f_nd_impurity_electrons[imp]
                     * impurity_radiation.calculate_average_charge_at_temp(
                         imp,
                         np.array([self.plasma_profile.teprofile.profile_y[i]]),
@@ -1758,7 +1711,7 @@ class Physics(Model):
         self.data.physics.n_charge_plasma_effective_profile = zeff_profile
 
         # Assign the charge profiles of each species
-        n_impurities = N_IMPURITIES
+        n_impurities = N_ION_SPECIES
         te_profile = self.plasma_profile.teprofile.profile_y
         n_points = len(te_profile)
         # Create a 2D array: (n_impurities, n_points)
@@ -1838,186 +1791,7 @@ class Physics(Model):
 
         self.plasma_reactions.output()
 
-        po.oheadr(self.outfile, "Plasma Radiation (excluding SOL):")
-
-        po.osubhd(self.outfile, "Synchrotron Radiation:")
-
-        po.ovarre(
-            self.outfile,
-            "Plasma total synchrotron radiation power (Pₛₙ) [MW]",
-            "(p_plasma_sync_mw)",
-            self.data.physics.p_plasma_sync_mw,
-            "OP ",
-        )
-        po.ovarre(
-            self.outfile,
-            "Plasma volume-averaged synchrotron radiation power density [MW/m³]",
-            "(pden_plasma_sync_vol_avg_mw)",
-            self.data.physics.pden_plasma_sync_vol_avg_mw,
-            "OP ",
-        )
-        po.ovarre(
-            self.outfile,
-            "Synchrotron wall reflectivity factor",
-            "(f_sync_reflect)",
-            self.data.physics.f_sync_reflect,
-        )
-        po.ovarre(
-            self.outfile,
-            "Fraction of plasma radiation power due to synchrotron radiation",
-            "(f_p_plasma_rad_sync)",
-            self.data.physics.f_p_plasma_rad_sync,
-            "OP ",
-        )
-
-        po.oblnkl(self.outfile)
-        po.ocmmnt(self.outfile, "----------------------------")
-        po.osubhd(self.outfile, "Line, Recombination & Bremsstrahlung Radiation:")
-
-        self.output_species_radiation_power_density()
-
-        po.oblnkl(self.outfile)
-        po.ovarre(
-            self.outfile,
-            "Fraction of plasma radiation power due to presence of ions",
-            "(f_p_plasma_rad_ions)",
-            self.data.physics.f_p_plasma_rad_ions,
-            "OP ",
-        )
-        po.oblnkl(self.outfile)
-        po.ovarre(
-            self.outfile,
-            "Plasma radiation power due to impurities, Z>2 (Pᵧ,ᵢₘₚ) [MW]",
-            "(p_plasma_rad_impurities_mw)",
-            self.data.physics.p_plasma_rad_impurities_mw,
-            "OP ",
-        )
-        po.ovarre(
-            self.outfile,
-            "Fraction of plasma radiation power due to impurities, Z>2",
-            "(f_p_plasma_rad_impurities)",
-            self.data.physics.f_p_plasma_rad_impurities,
-            "OP ",
-        )
-
-        po.oblnkl(self.outfile)
-        po.ocmmnt(self.outfile, "----------------------------")
-        po.osubhd(self.outfile, "Core region:")
-
-        po.ocmmnt(
-            self.outfile, "Note: Only the core region contains the synchrotron radiation"
-        )
-        po.oblnkl(self.outfile)
-        po.ovarre(
-            self.outfile,
-            "Plasma normalised minor radius defining 'core' region (ρᵢₙₙₑᵣ)",
-            "(radius_plasma_core_norm)",
-            self.data.impurity_radiation.radius_plasma_core_norm,
-        )
-        po.ovarre(
-            self.outfile,
-            "Fractional scaling of radiation power along core profile",
-            "(f_p_plasma_core_rad_reduction)",
-            self.data.impurity_radiation.f_p_plasma_core_rad_reduction,
-        )
-        po.oblnkl(self.outfile)
-        po.ovarre(
-            self.outfile,
-            "Plasma reduced core radiation power (Pᵧ,ᵢₙₙₑᵣ) [MW]",
-            "(p_plasma_core_rad_reduced_mw)",
-            self.data.physics.p_plasma_core_rad_reduced_mw,
-            "OP ",
-        )
-        po.ovarre(
-            self.outfile,
-            "Plasma core radiation power (Pᵧ,ᵢₙₙₑᵣ) [MW]",
-            "(p_plasma_core_rad_mw)",
-            self.data.physics.p_plasma_core_rad_mw,
-            "OP ",
-        )
-        po.oblnkl(self.outfile)
-        po.ocmmnt(
-            self.outfile,
-            "Note: Volume-averaged quantities are calculated over the whole plasma",
-        )
-        po.oblnkl(self.outfile)
-        po.ovarre(
-            self.outfile,
-            "Volume-averaged total reduced core radiation power per volume [MW/m³]",
-            "(pden_plasma_core_rad_reduced_vol_avg_mw)",
-            self.data.physics.pden_plasma_core_rad_reduced_vol_avg_mw,
-            "OP ",
-        )
-        po.ovarre(
-            self.outfile,
-            "Volume-averaged total core radiation power per volume [MW/m³]",
-            "(pden_plasma_core_rad_vol_avg_mw)",
-            self.data.physics.pden_plasma_core_rad_vol_avg_mw,
-            "OP ",
-        )
-        po.oblnkl(self.outfile)
-        po.ocmmnt(self.outfile, "----------------------------")
-        po.osubhd(self.outfile, "Edge region:")
-        po.ovarre(
-            self.outfile,
-            "Plasma total radiation power from edge region (Pᵧ,ₒᵤₜₑᵣ) [MW] ",
-            "(p_plasma_edge_rad_mw)",
-            self.data.physics.p_plasma_edge_rad_mw,
-            "OP ",
-        )
-        po.oblnkl(self.outfile)
-        po.ocmmnt(
-            self.outfile,
-            "Note: Volume-averaged quantities are calculated over the whole plasma",
-        )
-        po.oblnkl(self.outfile)
-        po.ovarre(
-            self.outfile,
-            "Volume-averaged total edge radiation power per volume [MW/m³]",
-            "(pden_plasma_edge_rad_vol_avg_mw)",
-            self.data.physics.pden_plasma_edge_rad_vol_avg_mw,
-            "OP ",
-        )
-
-        if self.data.stellarator.istell != StellaratorModel.DISABLED:
-            po.ovarre(
-                self.outfile,
-                "SOL radiation power as imposed by f_rad (MW)",
-                "(psolradmw)",
-                self.data.physics.psolradmw,
-                "OP ",
-            )
-
-        po.oblnkl(self.outfile)
-        po.ocmmnt(self.outfile, "----------------------------")
-        po.osubhd(self.outfile, "Totals:")
-
-        po.ovarre(
-            self.outfile,
-            "Plasma total radiation power from inside last closed flux surface "
-            "(Pᵧ) [MW]",
-            "(p_plasma_rad_mw)",
-            self.data.physics.p_plasma_rad_mw,
-            "OP ",
-        )
-        po.ovarre(
-            self.outfile,
-            "Separatrix radiation fraction (fᵧ)",
-            "(f_p_plasma_separatrix_rad)",
-            self.data.physics.f_p_plasma_separatrix_rad,
-            "OP ",
-        )
-        po.oblnkl(self.outfile)
-        po.ovarre(
-            self.outfile,
-            "Plasma total volume-averaged radiation power per unit volume [MW/m³]",
-            "(pden_plasma_rad_vol_avg_mw)",
-            self.data.physics.pden_plasma_rad_vol_avg_mw,
-            "OP ",
-        )
-
-        po.oblnkl(self.outfile)
-        po.ocmmnt(self.outfile, "----------------------------")
+        self.plasma_radiation.output()
 
         po.oblnkl(self.outfile)
         po.ovarre(
@@ -3139,19 +2913,8 @@ class Physics(Model):
         po.ocmmnt(self.outfile, "Plasma ion densities / electron density:")
         po.oblnkl(self.outfile)
 
-        for imp in range(N_IMPURITIES):
-            # MDK Update f_nd_impurity_electrons, as this will make the ITV output
-            # work correctly.
-            self.data.impurity_radiation.f_nd_impurity_electrons[imp] = (
-                self.data.impurity_radiation.f_nd_impurity_electron_array[imp]
-            )
-            str1 = (
-                self.data.impurity_radiation
-                .impurity_arr_label[imp]
-                .item()
-                .replace("_", "")
-                + " concentration"
-            )
+        for imp in range(N_ION_SPECIES):
+            str1 = IonSpecies(imp).symbol + " concentration"
             str2 = f"(f_nd_impurity_electrons({imp + 1:02}))"
             # MDK Add output flag for H which is calculated.
             if imp == 0:
@@ -3197,7 +2960,7 @@ class Physics(Model):
                 "OP ",
             )
 
-        for imp in range(N_IMPURITIES):
+        for imp in range(N_ION_SPECIES):
             for i in range(self.data.physics.n_plasma_profile_elements):
                 po.ovarre(
                     self.mfile,
