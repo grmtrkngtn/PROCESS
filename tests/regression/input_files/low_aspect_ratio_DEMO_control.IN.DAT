@@ -104,17 +104,13 @@ dr_shld_blkt_gap = 0.02 * gap between vacuum vessel and blanket (m)
 
 p_hcd_injected_min_mw = 40.0 * minimum auxiliary power (MW) (`constraint equation 40`)
 b_tf_inboard_max = 11.2 * maximum peak toroidal field (T) (`constraint equation 25`)
-f_nd_plasma_electron_limit_max = 1.2 * Max allowed fraction of electron density limit (`constraint equation 5`)
 f_j_tf_wp_critical_max = 1.0 * Max allowed ratio of TF winding pack current density to critical current density
 q95_fixed = 3.3 * fixed safety factor q at 95% flux surface
 i_q95_fixed = 0 * Switch that allows for fixing q95 only in this constraint equation 68;
 flu_tf_neutron_fast_max = 0.0 * Max allowed fast neutron fluence on TF coil (n/m²) (`blktmodel>0`) (`constraint equation 53`)
 p_plant_electric_net_required_mw = 300.0 * required net electric power (MW) (`constraint equation 16`)
-p_div_bt_q_aspect_rmajor_max_mw = 6.0 * Max allowed value of  PₛₑₚBₜ / q₉₅AR₀ [MWT/m] (`constraint equation 68`)
 t_burn_min = 3.5e3 * minimum burn time (s) (KE - no longer itv;; see issue #706)
 pflux_fw_neutron_max_mw = 8.0 * allowable neutron wall-load (MW/m2) (`constraint equation 8`)
-f_t_alpha_energy_confinement_min = 5.0 * Alpha-to-energy confinement ratio for the repeated ash update (`i_alpha_ash = 1`);
-f_h_mode_margin = 1.1 * Sets the constraint bound of the L-H power threshold limit for H-mode
 
 *---------------Cost 2015 Variables----------------*
 
@@ -176,7 +172,6 @@ prn1     = 0.4 * n-scrape-off / n-average plasma; (input for `i_plasma_pedestal=
 
 *------------------Fwbs Variables------------------*
 
-f_p_blkt_multiplication = 1.2 * energy multiplication in blanket and shield
 i_blanket_type = 1 * switch for blanket model;
 inuclear = 1 * switch for nuclear heating in the coils;
 qnuc     = 1.292e4 * nuclear heating in the coils (W) (`inuclear=1`)
@@ -202,7 +197,6 @@ i_shld_primary_heat = 1 * Switch for shield thermal power destiny;
 
 *-----------Impurity Radiation Variables-----------*
 
-radius_plasma_core_norm = 0.75 * Normalised radius defining the 'core' region
 f_p_plasma_core_rad_reduction = 1.0 * Fraction of radiation from 'core' region
 f_nd_impurity_electrons(1) = 1.0
 f_nd_impurity_electrons(2) = 0.1
@@ -217,7 +211,6 @@ f_nd_impurity_electrons(10) = 0.0
 f_nd_impurity_electrons(11) = 0.0
 f_nd_impurity_electrons(12) = 0.0
 f_nd_impurity_electrons(13) = 9.995875992012952e-09
-f_nd_impurity_electrons(14) = 5.436640280115237e-05
 
 *--------------Neoclassics Variables---------------*
 
@@ -261,17 +254,12 @@ zref(10) = 1.0
 
 *----------------Physics Variables-----------------*
 
-alphan   = 2.0 * Plasma density profile index (⍺ₙ)
-alphat   = 1.45 * Plasma temperature profile index (⍺ₜ)
 aspect   = 2.8 * Plasma aspect ratio (A) (`iteration variable 1`)
 b_plasma_toroidal_on_axis = 4.28387153380967 * Plasma toroidal field on axis (Bᴛ(R₀)) [T] (`iteration variable 2`)
 nd_plasma_electrons_vol_avg = 7.1479699986428576e+19 * Plasma volume averaged electron density (⟨nₑ⟩) [/m³] (`iteration variable 6`)
 beta_norm_max = 3.0 * Troyon-like coefficient for beta scaling
-f_nd_plasma_pedestal_greenwald = 0.85 * Greenwald fraction of the pedestal density
 fkzohm   = 1.0245 * Zohm elongation scaling adjustment factor (`i_plasma_geometry=2; 3`)
 f_c_plasma_non_inductive = 0.33605366364761374 * fraction of the plasma current produced by non-inductive means (`iteration variable 44`)
-ejima_coeff = 0.2 * Ejima coefficient for resistive startup V-s formula
-hfact    = 1.0 * H factor on energy confinement times; (`iteration variable 10`);
 i_bootstrap_current = 4 * switch for bootstrap current scaling
 i_beta_component = 1 * switch for beta limit scaling (`constraint equation 24`)
 i_plasma_current = 4 * switch for plasma current scaling to use
@@ -280,11 +268,8 @@ i_beta_fast_alpha = 1 * switch for fast alpha pressure calculation
 i_plasma_pedestal = 1 * switch for pedestal profiles;
 nd_plasma_pedestal_electron = 0.678e20 * Plasma electron density at pedestal (nₑ;pedestal) [/m³] (`i_plasma_pedestal==1)
 nd_plasma_separatrix_electron = 0.2e20 * Plasma electron density at separatrix (nₑ;sep) [/m³] (`i_plasma_pedestal==1)
-plasma_res_factor = 0.66 * plasma resistivity pre-factor
 radius_plasma_pedestal_density_norm = 0.94 * PPlasma normalised radius of density pedestal (ρₙ;pedestal)  (`i_plasma_pedestal==1`)
 radius_plasma_pedestal_temp_norm = 0.94 * Plasma normalised radius of temperature pedestal (ρₜ;pedestal) (`i_plasma_pedestal==1`)
-tbeta    = 1.13 * Plasma temperature profile index beta (βₜ)  (`i_plasma_pedestal==1)
-temp_plasma_pedestal_electron_kev = 5.5 * Plasma electron temperature of pedestal (Tₑ;pedestal) [keV] (`i_plasma_pedestal==1`)
 temp_plasma_separatrix_electron_kev = 0.1 * Plasma electron temperature at separatrix (Tₑ;ₛₑₚ) [keV] (`i_plasma_pedestal==1`) calculated if reinke
 i_ind_plasma_internal_norm = 0 * Switch for plasma normalised internal inductance scaling (lᵢ)
 i_confinement_time = 34 * Switch for plasma energy confinement time scaling law (τₑ)
@@ -299,7 +284,6 @@ f_nd_alpha_thermal_electron = 0.05000000002364935 * Thermal alpha density/electr
 ind_plasma_internal_norm = 1.21 * Plasma normalised internal inductance
 rmajor   = 8.599999999997495 * Plasma major radius (R₀) [m] (`iteration variable 3`)
 i_single_null = 1 * switch for single null / double null plasma;
-f_sync_reflect = 0.6 * synchrotron wall reflectivity factor
 temp_plasma_electron_vol_avg_kev = 9.00000000006 * Plasma volume averaged electron temperature (⟨Tₑ⟩) [keV] (`iteration variable 4`)
 triang   = 0.5499999999987737 * Plasma separatrix triangularity (δₐ) (calculated if `i_plasma_geometry = 1; 3-5 or 7`)
 
@@ -373,4 +357,3 @@ t_plant_pulse_coil_precharge = 500.0 * the time for the central solenoid and PF 
 
 
 *--------------Water Usage Variables---------------*
-
