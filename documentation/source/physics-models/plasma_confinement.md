@@ -720,11 +720,23 @@ The constraint uses the loss power and thermal densities hence the inclusion of 
 
 ----------
 
-### Lower limit on alpha particle confinement time ratio
+### Thermal helium ash balance
 
-This constraint can be activated by stating `icc = 62` in the input file.
+Place `icc = 62` among the governing equalities and enable `ixc = 109`.
+PROCESS solves the thermal helium ash fraction together with the other
+governing variables. The prescribed ratio $r_\alpha = \tau_\alpha/\tau_E$
+is the input `f_t_alpha_energy_confinement_min` and defaults to 5.0.
+The calculated ratio is reported as `f_t_alpha_energy_confinement`.
 
-The value of `f_t_alpha_energy_confinement_min` can be set to the desired minimum total ratio between the alpha confinement and energy confinement times.
+$$
+g_{62} = \frac{n_\alpha-r_\alpha\tau_E S_\alpha}{n_e}=0
+$$
+
+Here $S_\alpha$ includes the total volumetric alpha production rate.
+The solver uses $g_{62}/0.1$ and output reports the unscaled fraction
+defect. The residual requires positive electron density and remains
+defined at zero alpha production. For fixed ash, omit C62 and IXC 109
+and specify `f_nd_alpha_thermal_electron` directly.
 
 [^1]: N. A. Uckan, International Atomic Energy Agency, Vienna (Austria) and ITER Physics Group, "ITER physics design guidelines: 1989", no. No. 10. Feb. 1990.
 [^2]: T.C. Hender et al., 'Physics Assessment of the European Reactor Study', AEA FUS 172, 1992.

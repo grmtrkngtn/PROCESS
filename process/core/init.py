@@ -261,20 +261,6 @@ def check_process(data, _inputs):
         If there is a problem with the contents of the input file.
         See individual ProcessValidationError instances for more details.
     """
-    if data.physics.i_alpha_ash == 1:
-        if not 1.0 <= data.constraints.f_t_alpha_energy_confinement_min <= 10.0:
-            raise ProcessValidationError(
-                "The prescribed helium ash ratio must be in [1, 10]"
-            )
-        if data.ife.ife or data.stellarator.istell != StellaratorModel.DISABLED:
-            raise ProcessValidationError(
-                "The repeated helium ash update requires a tokamak"
-            )
-        if 62 in data.numerics.icc or 109 in data.numerics.ixc:
-            raise ProcessValidationError(
-                "Remove C62 and IXC 109 for the helium ash update"
-            )
-
     # Check that there are sufficient iteration variables
     if data.numerics.n_iteration_variables < data.numerics.n_equality_constraints:
         raise ProcessValidationError(

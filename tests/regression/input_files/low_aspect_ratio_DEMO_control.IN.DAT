@@ -5,7 +5,9 @@
 *---------------Constraint Equations---------------*
 
 icc = 2 * 
+icc = 62
 icc = 93 * 
+
 icc = 30 * 
 icc = 5 * 
 icc = 8 * 
@@ -65,7 +67,7 @@ ixc = 175 * kappa
 boundl(175) = 1.7556
 boundu(175) = 1.9404
 ixc = 178 * molflow_plasma_fuelling
-
+ixc = 109
 *----------------Blanket Variables-----------------*
 
 
@@ -226,7 +228,7 @@ f_nd_impurity_electrons(14) = 5.436640280115237e-05
 
 i_process_run_mode = 1 * Optimisation mode (e.g. via VMCON)
 i_figure_merit = -14 * 
-n_equality_constraints = 2 * number of equality constraints to be satisfied
+n_equality_constraints = 3 * number of equality constraints to be satisfied
 epsvmc   = 1.0e-5 * Error tolerance for optimiser
 
 *----------------Pf Power Variables----------------*
@@ -294,7 +296,6 @@ m_s_limit = 0.2 * margin to vertical stability
 q0       = 1.0 * Plasma safety factor on axis (q₀)
 q95      = 3.300000000004728 * Plasma safety factor at 95% flux surface (q₉₅) (`iteration variable 18`)
 molflow_plasma_fuelling = 3.4429588244364436e+21 * plasma fuelling rate (nucleus-pairs/s)
-i_alpha_ash = 1 * Thermal helium ash model (0 = fixed fraction; 1 = update between model passes);
 f_nd_alpha_thermal_electron = 0.05000000002364935 * Thermal alpha density/electron density (⟨n_αₜₕ⟩/⟨nₑ⟩)
 ind_plasma_internal_norm = 1.21 * Plasma normalised internal inductance
 rmajor   = 8.599999999997495 * Plasma major radius (R₀) [m] (`iteration variable 3`)
@@ -339,8 +340,8 @@ i_pulsed_plant = 1 * Switch for reactor model;
 
 *-----------------Tfcoil Variables-----------------*
 
-sig_tf_case_max = 5.8e8 * Allowable maximum shear stress (Tresca criterion) in TF coil case (Pa)
-sig_tf_wp_max = 5.8e8 * Allowable maximum shear stress (Tresca criterion) in TF coil conduit (Pa)
+sig_tf_case_max = 5.801e8 * Allowable maximum shear stress (Tresca criterion) in TF coil case (Pa)
+sig_tf_wp_max = 5.801e8 * Allowable maximum shear stress (Tresca criterion) in TF coil conduit (Pa)
 dr_tf_plasma_case = 0.07287482872634798 * inboard TF coil case plasma side thickness (m) (calculated for stellarators)
 dx_tf_side_case_min = 0.05 * inboard TF coil minimum sidewall case thickness (m) (calculated for stellarators)
 c_tf_turn = 6.5e4 * TF coil current per turn (A); (calculated for stellarators) (calculated for

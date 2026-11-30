@@ -129,7 +129,9 @@ def plot_equality_constraint_equations(axis: plt.Axes, m_file_data: MFile, scan:
     axis.legend()
 
 
-def plot_inequality_constraint_equations(axis: plt.Axes, m_file: MFile, scan: int):
+def plot_inequality_constraint_equations(
+    axis: plt.Axes, m_file: MFile, scan: int, *, ordered_labels=None
+):
     """Plot the inequality constraints for a solution and where they lay within their
     bounds
 
@@ -145,16 +147,20 @@ def plot_inequality_constraint_equations(axis: plt.Axes, m_file: MFile, scan: in
     y_labels = []
     y_pos = []
 
-    # Build a mapping from itvar index to its name (description)
-    con_names = {}
-    con_numbers = {}
-    for var in m_file.data:
-        if var.startswith("ineq_con"):
-            idx = int(var[8:])  # e.g. "ineq_con001" -> 1
-            con_names[idx] = m_file.data[var].var_description
-            con_numbers[idx] = idx
+    con_names = {
+        int(var[8:]): entry.var_description
+        for var, entry in m_file.data.items()
+        if var.startswith("ineq_con")
+    }
+    rows = con_names if ordered_labels is None else ordered_labels
 
-    for n_plot, n in enumerate(con_numbers.values()):
+    for n_plot, (n, label) in enumerate(rows.items()):
+        y_labels.append(_var_label_formatting(label))
+        y_pos.append(n_plot)
+        if n not in con_names:
+            axis.text(0.5, n_plot, "–", ha="center", va="center", color="gray")  # noqa: RUF001
+            continue
+
         # Constraint value/bound
         con_bound = m_file.data[f"ineq_bound_con{n:03d}"].get_scan(scan)
 
@@ -163,10 +169,6 @@ def plot_inequality_constraint_equations(axis: plt.Axes, m_file: MFile, scan: in
 
         # Constraint symbol can be `<=` for an upper limit or `>=` for a lower limit
         con_symbol = m_file.data[f"ineq_symbol_con{n:03d}"].get_scan(scan)
-
-        # Use the variable name if available, else fallback to "ineq_conXXX"
-        var_label = con_names.get(n, f"ineq_con{n:03d}")
-        var_label = _var_label_formatting(var_label)
 
         # Normalized residual of the constraint
         con_residual_norm = m_file.data[f"ineq_con{n:03d}"].get_scan(scan)
@@ -285,9 +287,6 @@ def plot_inequality_constraint_equations(axis: plt.Axes, m_file: MFile, scan: in
                 fontsize=8,
                 color="black",
             )
-
-        y_labels.append(var_label)
-        y_pos.append(n_plot)
 
     axis.set_yticks(y_pos)
     axis.set_yticklabels(y_labels)

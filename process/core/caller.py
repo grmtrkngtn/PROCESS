@@ -71,19 +71,10 @@ class Caller:
             return np.allclose(previous, current, rtol=1.0e-6, equal_nan=True)
         return False
 
-    def _ash_balance_converged(self) -> bool:
-        """Check the relative ash balance defect after a complete model pass."""
-        if self.data.physics.i_alpha_ash == 0:
-            return True
-        prescribed = self.data.constraints.f_t_alpha_energy_confinement_min
-        calculated = self.data.physics.f_t_alpha_energy_confinement
-        return bool(np.isclose(calculated, prescribed, rtol=1e-6, atol=0.0))
-
     def call_models(self, xc: np.ndarray, m: int) -> tuple[float, np.ndarray]:
         """Evaluate models until results are idempotent.
 
-        Check the objective and constraints for idempotence and the helium ash
-        balance for convergence when the ash update is enabled.
+        Ensure objective function and constraints are idempotent before returning.
 
         Parameters
         ----------
@@ -134,10 +125,8 @@ class Caller:
                 continue
 
             # Check for idempotence
-            if (
-                self.check_agreement(objf_prev, objf)
-                and self.check_agreement(conf_prev, conf)
-                and self._ash_balance_converged()
+            if self.check_agreement(objf_prev, objf) and self.check_agreement(
+                conf_prev, conf
             ):
                 # Idempotent: no longer changing, so return
                 logger.debug(
@@ -153,8 +142,8 @@ class Caller:
 
         raise RuntimeError(
             "After 10 model evaluations at the current optimisation parameter "
-            "vector, the objective, constraints or helium ash balance "
-            "have not converged."
+            "vector, values for the objective function and constraints haven't "
+            "converged (don't produce idempotent values)."
         )
 
     def call_models_and_write_output(self, xc: np.ndarray, ifail: int):
@@ -223,7 +212,7 @@ class Caller:
                         current_value,
                     ]
 
-                if len(nonconverged_vars) == 0 and self._ash_balance_converged():
+                if len(nonconverged_vars) == 0:
                     # Previous and current mfiles agree (idempotent)
                     logger.debug("Mfiles idempotent, returning")
                     # Divert OUT.DAT and MFILE.DAT output back to original files
@@ -264,14 +253,6 @@ class Caller:
             OutputFileManager.close_idempotence_files(self.data.globals.output_prefix)
             raise
         else:
-            if not self._ash_balance_converged():
-                calculated = self.data.physics.f_t_alpha_energy_confinement
-                prescribed = self.data.constraints.f_t_alpha_energy_confinement_min
-                raise RuntimeError(
-                    "Thermal helium ash balance did not converge in 10 final "
-                    f"model evaluations (calculated ratio {calculated:g}, "
-                    f"prescribed ratio {prescribed:g})."
-                )
             finalise(
                 self.models,
                 self.data,

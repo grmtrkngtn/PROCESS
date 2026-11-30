@@ -123,7 +123,7 @@ output_costs = 1 * Switch for costs output;
 f_c_plasma_bootstrap_max  = 0.95 * maximum fraction of plasma current from bootstrap; if `f_c_plasma_bootstrap_max < 0`;
 eta_ecrh_injector_wall_plug   = 0.5 * ECH wall plug to injector efficiency
 eta_cd_norm_ecrh = 0.30 * User input ECRH gamma (1;0e20 A/(W m^2))
-i_hcd_primary    = 10 * Switch for current drive efficiency model;
+i_hcd_primary    = 6 * Switch for current drive efficiency model;
 p_hcd_primary_extra_heat_mw    = 75.0 * heating power not used for current drive (MW) (`iteration variable 11`)
 p_hcd_injected_max  = 200.0 * maximum allowable value for injected power (MW) (`constraint equation 30`)
 
@@ -138,7 +138,7 @@ p_hcd_injected_max  = 200.0 * maximum allowable value for injected power (MW) (`
 dz_divertor   = 0.62 * divertor structure vertical thickness (m)
 
 * Use Wade divertor heat load model
-i_div_heat_load = 2
+i_div_heat_load = 0
 
 *------------------Error Handling------------------*
 

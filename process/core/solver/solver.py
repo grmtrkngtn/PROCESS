@@ -4,6 +4,7 @@ import importlib
 import logging
 import time
 from abc import ABC, abstractmethod
+from copy import deepcopy
 
 import cvxpy
 import numpy as np
@@ -612,7 +613,7 @@ class ScipySLSQP(_Solver):
 
         try:
             self._print_iteration_diagnostics(x)
-        except (ValueError, ProcessValueError, FloatingPointError, RuntimeError) as exc:
+        except (ValueError, ProcessValueError, ArithmeticError, RuntimeError) as exc:
             print(f"  Constraint diagnostics unavailable: {exc}")
             logger.warning("SLSQP iteration diagnostic unavailable: %s", exc)
 
@@ -699,8 +700,24 @@ class ScipySLSQP(_Solver):
             obj,
         )
 
+    def _reset_attempt_state(self):
+        """Restore solver-entry model state while preserving stage settings."""
+        models = self.evaluators.caller.models
+        previous = self.data.numerics
+        data_state, model_state = deepcopy(
+            self._attempt_state, {id(self.data): self.data, id(models): models}
+        )
+        vars(self.data).clear()
+        vars(self.data).update(data_state)
+        vars(models).clear()
+        vars(models).update(model_state)
+        self.data.numerics.n_model_calls = previous.n_model_calls
+        self.data.numerics.i_figure_merit = previous.i_figure_merit
+        self.data.numerics.solver_problem_type = previous.solver_problem_type
+
     def _run_stage(self, name, objective, constraints, step, maxiter, x0):
         """One SLSQP attempt; preserve Jon's 3-point objective Jacobian."""
+        self._reset_attempt_state()
         self._stage_name = name
         self.iteration = 0
         print(f"\n=== SLSQP {name}: finite-difference step {step:.3e} ===")
@@ -721,7 +738,7 @@ class ScipySLSQP(_Solver):
                     "finite_diff_rel_step": step,
                 },
             )
-        except (ValueError, ProcessValueError, FloatingPointError, RuntimeError) as exc:
+        except (ValueError, ProcessValueError, ArithmeticError, RuntimeError) as exc:
             logger.warning("SLSQP %s failed during model evaluation: %s", name, exc)
             print(f"SLSQP {name}: model evaluation error: {exc}")
             print(f"SLSQP {name}: duration={time.perf_counter() - attempt_start:.1f} s")
@@ -756,7 +773,7 @@ class ScipySLSQP(_Solver):
                 metrics,
                 raw_psep,
             )
-        except (ValueError, ProcessValueError, FloatingPointError, RuntimeError) as exc:
+        except (ValueError, ProcessValueError, ArithmeticError, RuntimeError) as exc:
             logger.warning("SLSQP candidate failed re-evaluation: %s", exc)
             return None
 
@@ -827,6 +844,12 @@ class ScipySLSQP(_Solver):
             If the finite-difference step is invalid or the final
             governing-residual stage fails to return valid residuals.
         """
+        # Copy once on entry and once per restart, never per model evaluation.
+        models = self.evaluators.caller.models
+        self._attempt_state = deepcopy(
+            (vars(self.data), vars(models)),
+            {id(self.data): self.data, id(models): models},
+        )
         self._solve_started_at = time.perf_counter()
         self.n = len(self.x_0)
         lower = np.asarray(self.bndl, dtype=float).copy()
@@ -1031,6 +1054,7 @@ class ScipySLSQP(_Solver):
                 key=lambda item: self._candidate_rank(item[0]),
             )
             # Re-evaluate because subsequent PROCESS calls mutate model state.
+            self._reset_attempt_state()
             restored = self._full_result(optimize.OptimizeResult(x=selected[0]))
             if (
                 restored is not None
@@ -1104,7 +1128,7 @@ class ScipySLSQP(_Solver):
             except (
                 ValueError,
                 ProcessValueError,
-                FloatingPointError,
+                ArithmeticError,
                 RuntimeError,
             ) as exc:
                 print(f"  Rejected: Stage 3 final evaluation failed: {exc}")
@@ -1126,6 +1150,7 @@ class ScipySLSQP(_Solver):
                 print("  New best Stage-3 residual")
 
         if best_stage3 is None:
+            self._reset_attempt_state()
             raise ProcessValueError(
                 "All three SLSQP Stage-3 attempts failed final verification"
             )
@@ -1133,6 +1158,7 @@ class ScipySLSQP(_Solver):
         rmse, eq_max, x, iterations = best_stage3
         # Restore PROCESS model state at the selected endpoint, since the last
         # attempt may have left it at another x.
+        self._reset_attempt_state()
         _, eq_conf = self._evaluate(x, equality_only=True)
         eq = np.asarray(eq_conf[: self.meq], dtype=float)
         raw_psep = self._raw_psep_from_state()

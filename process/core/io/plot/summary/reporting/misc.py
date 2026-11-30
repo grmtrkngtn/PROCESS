@@ -53,7 +53,9 @@ def plot_centre_cross(
     )
 
 
-def plot_iteration_variables(axis: plt.Axes, m_file: MFile, scan: int):
+def plot_iteration_variables(
+    axis: plt.Axes, m_file: MFile, scan: int, *, row_order=None
+):
     """Plot the iteration variables and where they lay in their bounds on a given axes
 
     Parameters
@@ -79,16 +81,24 @@ def plot_iteration_variables(axis: plt.Axes, m_file: MFile, scan: int):
             idx = int(var[5:])  # e.g. "itvar001" -> 1
             itvar_names[idx] = m_file.data[var].var_description
 
-    for n_plot, n in enumerate(range(1, n_itvars + 1)):
+    if row_order is None:
+        rows = [(itvar_names.get(n, f"itvar{n:03d}"), n) for n in range(1, n_itvars + 1)]
+    else:
+        indices = {name: index for index, name in itvar_names.items()}
+        rows = [(name, indices.get(name)) for name in row_order]
+
+    for n_plot, (var_label, n) in enumerate(rows):
+        y_labels.append(var_label)
+        y_pos.append(n_plot)
+        if n is None:
+            axis.text(0.5, n_plot, "–", ha="center", va="center", color="gray")  # noqa: RUF001
+            continue
         # Get the final value of the iteration variable, its bounds, and relative change
         itvar_final = m_file.get(f"itvar{n:03d}", scan=scan)
         itvar_upper = m_file.get(f"boundu{n:03d}", scan=scan)
         itvar_lower = m_file.get(f"boundl{n:03d}", scan=scan)
         itvar_relative_change = m_file.get(f"xcm{n:03d}", scan=scan)
         final_value_normalised = m_file.get(f"nitvar{n:03d}", scan=scan)
-
-        # Use the variable name if available, else fallback to "itvarXXX"
-        var_label = itvar_names.get(n, f"itvar{n:03d}")
 
         norm_relative_change = (
             ((itvar_final / itvar_relative_change) - itvar_lower)
@@ -197,8 +207,6 @@ def plot_iteration_variables(axis: plt.Axes, m_file: MFile, scan: int):
             fontsize=10,
             color="gray",
         )
-        y_labels.append(var_label)
-        y_pos.append(n_plot)
 
     # Plot vertical lines at x=0 and x=1 to indicate bounds
     axis.axvline(0, color="darkgreen", linewidth=2, zorder=0)

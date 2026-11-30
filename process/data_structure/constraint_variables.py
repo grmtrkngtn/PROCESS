@@ -112,9 +112,7 @@ class ConstraintData:
     """allowable neutron wall-load (MW/m2) (`constraint equation 8`)"""
 
     f_t_alpha_energy_confinement_min: float = 5.0
-    """Alpha-to-energy confinement ratio for the repeated ash update (`i_alpha_ash = 1`).
-    With fixed ash this is the threshold for C62 when active.
-    """
+    """Prescribed alpha-to-energy confinement time ratio for constraint 62."""
 
     n_charge_plasma_effective_vol_avg_max: float = 3.6
     """maximum value for Zeff (`constraint equation 64`)"""

@@ -1327,7 +1327,7 @@ class PlasmaConfinementTime(Model):
         )
         po.ovarre(
             self.outfile,
-            "Lower limit on f_t_alpha_energy_confinement ((τ_α/τₑ)>)",  # noqa: RUF001
+            "Prescribed alpha-to-energy confinement time ratio (τ_α/τₑ)",  # noqa: RUF001
             "(f_t_alpha_energy_confinement_min)",
             self.data.constraints.f_t_alpha_energy_confinement_min,
         )

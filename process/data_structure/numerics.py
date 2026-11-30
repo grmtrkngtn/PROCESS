@@ -311,7 +311,7 @@ class NumericsData:
             "NB shine-through fraction upper limit",
             "CS superconductor temperature margin lower limit",
             "Plant availability lower limit",
-            "Alpha to energy confinement ratio (τ_α/τₑ) lower limit       ",  # noqa: RUF001
+            "Thermal helium ash particle balance                         ",
             "ITER-like vacuum pump number upper limit",
             "Plasma volume averaged effective charge (⟨Zₑ⟩) upper limit                       ",
             "VV stress during TF quench upper limit     ",
@@ -413,7 +413,7 @@ class NumericsData:
     * (59) Neutral beam shine-through fraction upper limit (NBI) (itv 105,6,19,4 )
     * (60) Central solenoid temperature margin lower limit (SCTF) (itv 106)
     * (61) Minimum availability value (itv 107)
-    * (62) f_t_alpha_energy_confinement the ratio of particle to energy confinement times (itv 110)
+    * (62) Thermal helium ash particle balance (IXC 109)
     * (63) The number of ITER-like vacuum pumps n_iter_vacuum_pumps < tfno (itv 111)
     * (64) Zeff less than or equal to n_charge_plasma_effective_vol_avg_max (itv 112)
     * (65) Dump time set by VV loads (itv 56, 113)

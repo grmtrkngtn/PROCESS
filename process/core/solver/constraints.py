@@ -1415,23 +1415,34 @@ def constraint_equation_61(constraint_registration, data):
     )
 
 
-@ConstraintManager.register_constraint(62, "", ">=")
+@ConstraintManager.register_constraint(62, "", "=", scale=10.0)
 def constraint_equation_62(constraint_registration, data):
-    """Lower limit on f_t_alpha_energy_confinement the ratio of alpha particle
-    to energy confinement times
+    """Balance the thermal helium ash inventory against its production.
 
-    t_alpha_confinement:
-        alpha particle confinement time (s)
-    t_energy_confinement:
-        global thermal energy confinement time (sec)
-    f_t_alpha_energy_confinement_min:
-        Lower limit on f_t_alpha_energy_confinement the ratio of alpha particle to
-        energy confinement times
+    Raises
+    ------
+    ProcessValueError
+        If the electron density is nonpositive or nonfinite.
     """
-    return geq(
-        data.physics.f_t_alpha_energy_confinement,
-        data.constraints.f_t_alpha_energy_confinement_min,
-        constraint_registration,
+    physics = data.physics
+    electron_density = physics.nd_plasma_electrons_vol_avg
+    if not np.isfinite(electron_density) or electron_density <= 0.0:
+        raise ProcessValueError("C62 requires a positive finite electron density")
+
+    ash_fraction = physics.nd_plasma_alphas_thermal_vol_avg / electron_density
+    equilibrium_fraction = data.constraints.f_t_alpha_energy_confinement_min * (
+        physics.t_energy_confinement
+        * (physics.fusden_alpha_total_vol_avg / electron_density)
+    )
+    residual = ash_fraction - equilibrium_fraction
+    # constraint_eqns reverses this sign. A fixed characteristic ash fraction
+    # of 0.1 gives an order-one solver residual for order-0.1 fraction errors.
+    return ConstraintResult(
+        **asdict(constraint_registration),
+        constraint_value=ash_fraction,
+        constraint_bound=equilibrium_fraction,
+        normalised_residual=-residual * constraint_registration.scale,
+        residual=residual,
     )
 
 

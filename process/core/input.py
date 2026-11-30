@@ -436,7 +436,6 @@ INPUT_VARIABLES = {
     "f_asym": InputVariable("stellarator", float, range=(0.9, 2.0)),
     "f_fw_peak": InputVariable("fwbs", float, range=(1.0, 100.0)),
     "f_fw_rad_max": InputVariable("constraints", float, range=(0.1, 10)),
-    "i_alpha_ash": InputVariable("physics", int, choices=[0, 1]),
     "f_nd_alpha_thermal_electron": InputVariable("physics", float, range=(1e-12, 1.0)),
     "f_nd_beam_electron": InputVariable("physics", float, range=(0.0, 1.0)),
     "f_nd_protium_electrons": InputVariable("physics", float, range=(0.0, 1.0)),
@@ -1200,6 +1199,7 @@ INPUT_VARIABLES = {
         "physics", float, range=(0.01, 2.0)
     ),
     "molflow_plasma_fuelling": InputVariable("physics", float, range=(1.0e18, 1.0e23)),
+    "f_t_alpha_energy_confinement": InputVariable("physics", float, range=(1.0, 10.0)),
 }
 
 

@@ -1578,9 +1578,6 @@ class PhysicsData:
     rad_fraction_total: float = 0.0
     """Radiation fraction total = SoL + LCFS radiation / total power deposited in plasma"""
 
-    i_alpha_ash: int = 0
-    """Thermal helium ash model (0 = fixed fraction, 1 = update between model passes)."""
-
     f_nd_alpha_thermal_electron: float = 0.1
     """Thermal alpha density/electron density (⟨n_αₜₕ⟩/⟨nₑ⟩)"""
 

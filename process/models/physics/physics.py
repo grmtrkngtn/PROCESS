@@ -1132,17 +1132,6 @@ class Physics(Model):
         ProcessValueError
            If znfuel is negative
         """
-        # Jon Maddock's lagged ash update. The first pass uses the input ash
-        # fraction to seed composition before the source and confinement exist.
-        physics = self.data.physics
-        if physics.i_alpha_ash == 1 and physics.t_energy_confinement > 0.0:
-            physics.f_nd_alpha_thermal_electron = (
-                self.data.constraints.f_t_alpha_energy_confinement_min
-                * physics.t_energy_confinement
-                * physics.fusden_alpha_total_vol_avg
-                / physics.nd_plasma_electrons_vol_avg
-            )
-
         # Alpha ash portion
         self.data.physics.nd_plasma_alphas_thermal_vol_avg = (
             self.data.physics.nd_plasma_electrons_vol_avg
