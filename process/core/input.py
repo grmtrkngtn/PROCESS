@@ -619,6 +619,7 @@ INPUT_VARIABLES = {
     ),
     "max_vv_stress": InputVariable("tfcoil", float, range=(100000.0, 500000000.0)),
     "maxpoloidalpower": InputVariable("pf_power", float, range=(0.0, 2000.0)),
+    "f_p_pf_energy_store_loss": InputVariable("pf_power", float, range=(0.0, 1.0)),
     "pflux_fw_rad_max": InputVariable("constraints", float, range=(0.1, 10.0)),
     "mbvfac": InputVariable("buildings", float, range=(0.9, 3.0)),
     "mcdriv": InputVariable("ife", float, range=(0.1, 10.0)),
@@ -1015,6 +1016,7 @@ INPUT_VARIABLES = {
     "i_cs_precomp": InputVariable("build", int, choices=[0, 1]),
     "i_density_limit": InputVariable("physics", int, range=(1, 8)),
     "i_diamagnetic_current": InputVariable("physics", int, choices=[0, 1, 2]),
+    "n_divertors": InputVariable("divertor", int, choices=[0, 1, 2]),
     "i_div_heat_load": InputVariable("divertor", int, choices=[0, 1, 2]),
     "i_l_h_threshold": InputVariable("physics", int, range=(1, 21)),
     "i_pf_current": InputVariable("pf_coil", int, choices=[0, 1, 2]),
@@ -1259,6 +1261,11 @@ def set_on_datastructure(variable_name, info, data_structure_obj, variables):
     """
     variable_config = copy.copy(INPUT_VARIABLES.get(variable_name))
     # string indicates it should be set on the new object data structure
+    if variable_config is None:
+        raise ValueError(
+            f"No variable configuration found for '{variable_name}'"
+        )
+
     if isinstance(variable_config.module, str):
         module = data_structure_obj
         for name in variable_config.module.split("."):
