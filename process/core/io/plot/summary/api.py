@@ -443,27 +443,28 @@ def main_plot(
         _add_page("plasma_compare_3").add_subplot(221), m_file, scan
     )
 
-    plot_brunner_divertor_power_split_comparison_stackplot(
-        _add_page("plasma_exhaust").add_subplot(121), m_file, scan
-    )
+    if "n_divertors" not in m_file.data or m_file.get("n_divertors", scan=scan) != 0:
+        plot_brunner_divertor_power_split_comparison_stackplot(
+            _add_page("plasma_exhaust").add_subplot(121), m_file, scan
+        )
 
-    plot_separatrix_power_split(
-        pages["plasma_exhaust"].add_subplot(122), m_file, scan, colour_scheme
-    )
+        plot_separatrix_power_split(
+            pages["plasma_exhaust"].add_subplot(122), m_file, scan, colour_scheme
+        )
 
-    plot_sol_power_flux_profiles(
-        _add_page("sol_powerfluxes").add_subplot(121), m_file, scan, colour_scheme
-    )
+        plot_sol_power_flux_profiles(
+            _add_page("sol_powerfluxes").add_subplot(121), m_file, scan, colour_scheme
+        )
 
-    ax_midplane_near_sol = pages["sol_powerfluxes"].add_subplot(336)
-    plot_midplane_near_sol_radial_profile(
-        ax_midplane_near_sol, m_file, scan, colour_scheme
-    )
+        ax_midplane_near_sol = pages["sol_powerfluxes"].add_subplot(336)
+        plot_midplane_near_sol_radial_profile(
+            ax_midplane_near_sol, m_file, scan, colour_scheme
+        )
 
-    ax_div_lower_outboard = pages["sol_powerfluxes"].add_subplot(
-        339, sharex=ax_midplane_near_sol
-    )
-    plot_div_lower_outboard_eich_target_profile(ax_div_lower_outboard, m_file, scan)
+        ax_div_lower_outboard = pages["sol_powerfluxes"].add_subplot(
+            339, sharex=ax_midplane_near_sol
+        )
+        plot_div_lower_outboard_eich_target_profile(ax_div_lower_outboard, m_file, scan)
     plot_debye_length_profile(
         _add_page("microscopic_quantities").add_subplot(232), m_file, scan
     )
@@ -907,10 +908,21 @@ def create_thickness_builds(m_file, scan: int):
         subtotal += upper[item]
         cumulative_upper[item] = subtotal
 
+    lower_layers = vertical_lower
+    if "n_divertors" in m_file.data and m_file.get("n_divertors", scan=scan) == 0:
+        lower_layers = [
+            "z_plasma_xpoint_lower",
+            "dz_fw_plasma_gap",
+            "dz_fw_upper",
+            "dz_blkt_upper",
+            "dr_shld_blkt_gap",
+            *vertical_lower[3:],
+        ]
+
     lower = {}
     cumulative_lower = {}
     subtotal = 0
-    for item in vertical_lower:
+    for item in lower_layers:
         lower[item] = m_file.get(item, scan=scan)
         subtotal -= lower[item]
         cumulative_lower[item] = subtotal

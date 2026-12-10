@@ -1636,7 +1636,7 @@ class PhysicsData:
     """outboard plasma surface area"""
 
     i_single_null: int = 1
-    """switch for single null / double null plasma:
+    """Legacy tokamak divertor selector used when n_divertors is omitted.
     - =0 for double null
     - =1 for single null (diverted side down)
     """

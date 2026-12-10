@@ -338,6 +338,10 @@ def power_balance_sankey(m_file: Path):
         "#637939",  # 34: Blanket neutron multiplication
     ]
 
+    if "n_divertors" in m_file.data and m_file.get("n_divertors", scan=-1) == 0:
+        labels[targets[52]] = "Unallocated plasma exhaust"
+        values[52] = m_file.get("p_plasma_exhaust_unallocated_mw", scan=-1)
+
     # Assign link colors to match their source node
     link_colors = [node_colors[src] for src in sources]
 
@@ -663,9 +667,18 @@ def plot_sankey(mfilename=Path("MFILE.DAT"), format_: str = "pdf"):
     # Alpha power hitting 1st wall (MW)
     p_fw_alpha_mw = p_alpha_total_mw * (1 - f_p_alpha_plasma_deposited)
 
+    non_diverted = (
+        "n_divertors" in m_file.data and m_file.get("n_divertors", scan=-1) == 0
+    )
+    unallocated_exhaust = (
+        m_file.get("p_plasma_exhaust_unallocated_mw", scan=-1) if non_diverted else 0.0
+    )
+
     # Power deposited on divertor (MW)
     totaldivetc = (
         p_plasma_separatrix_mw + p_div_nuclear_heat_total_mw + p_div_rad_total_mw
+        if not non_diverted
+        else 0.0
     )
     # Power deposited on Blanket (MW)
     totalblktetc = (
@@ -736,20 +749,24 @@ def plot_sankey(mfilename=Path("MFILE.DAT"), format_: str = "pdf"):
 
     # Plasma power, - divertor deposited power, - blanket deposited power
     deposition = [totalplasma, -totalblktetc - totaldivetc - totalcpetc]
+    if non_diverted:
+        deposition.append(-unallocated_exhaust)
     # Check if difference >2 between plasma and divertor + blanket
     if sqrt(sum(deposition) ** 2) > 2:
         print(
             "\ncomponents power balance difference =",
-            totalplasma - totaldivetc - totalblktetc - totalcpetc,
+            sum(deposition),
         )
     sankey.add(
         flows=deposition,
-        orientations=[0, 0],  # [right(in), up(in), right(out)]
+        orientations=[0, 0, 1] if non_diverted else [0, 0],
         prior=0,  # PLASMA
         connect=(2, 0),  # Plasma --> None
-        pathlengths=[0.2, len2],  # 'Plasma Heating' adjust
+        pathlengths=[0.2, len2, len2] if non_diverted else [0.2, len2],
         trunklength=trunk,
-        labels=[None, "Blanket/etc."],
+        labels=[None, "Blanket/etc.", "Unallocated exhaust"]
+        if non_diverted
+        else [None, "Blanket/etc."],
     )
 
     # -- BLANKET - 2 --

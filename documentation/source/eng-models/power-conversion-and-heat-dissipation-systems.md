@@ -15,6 +15,13 @@ All of the charged particle transport power leaving the plasma (excluding the `1
 the alpha power that escapes directly to the first wall) is assumed to be absorbed in the divertor, 
 along with a proportion `f_ster_div_single` of the radiation power and the neutron power.
 
+For `n_divertors = 0`, separatrix power is reported as
+`p_plasma_exhaust_unallocated_mw`. The reactor and plant balances include
+this stream as an outgoing term. Gross and net electric power reflect the
+implemented circuits and exclude recovery and electrical demand of the
+unimplemented exhaust system. See [non-diverted tokamaks](divertor.md#non-diverted-tokamaks)
+for the accounting assumptions and a worked comparison.
+
 Switch `i_div_primary_heat` may be used to specify whether the thermal power deposited in the divertor becomes 
 high-grade thermal power (`i_div_primary_heat` = 1) or low-grade waste heat (see Figure 1).
 

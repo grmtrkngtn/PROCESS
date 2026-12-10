@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Literal
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib import patches
+from matplotlib.path import Path
 
 from process.core.io.plot.summary.common import add_panel
 from process.core.io.plot.summary.constants import (
@@ -35,6 +36,7 @@ from process.models.geometry.shield import (
     shield_geometry_double_null,
     shield_geometry_single_null,
 )
+from process.models.geometry.utils import dh_vertices
 from process.models.geometry.vacuum_vessel import (
     vacuum_vessel_geometry_double_null,
     vacuum_vessel_geometry_single_null,
@@ -203,6 +205,37 @@ def plot_cryostat(
         )
 
 
+def _plot_closed_shell(axis, radial_build, triang, faces, colour, mirror_negative_x):
+    """Draw an enclosing poloidal shell using cumulative build dimensions."""
+    paths = []
+    for r_in_key, r_out_key, top_key, bottom_key in faces:
+        r_in = radial_build.cumulative_radial[r_in_key]
+        r_out = radial_build.cumulative_radial[r_out_key]
+        radius = (r_out - r_in) / 2
+        r_center = (r_out + r_in) / 2
+        r, z_top = dh_vertices(
+            r_center, radius, triang, radial_build.cumulative_upper[top_key] / radius
+        )
+        _, z_bottom = dh_vertices(
+            r_center, radius, triang, radial_build.cumulative_lower[bottom_key] / radius
+        )
+        contour = np.column_stack((np.r_[r, r[::-1]], np.r_[z_top, z_bottom[::-1]]))
+        if mirror_negative_x:
+            contour[:, 0] *= -1
+        paths.append(contour)
+    outer, inner = paths
+    axis.add_patch(
+        patches.PathPatch(
+            Path.make_compound_path(
+                Path(outer, closed=True), Path(inner[::-1], closed=True)
+            ),
+            facecolor=colour,
+            linewidth=0,
+        )
+    )
+    axis.autoscale_view()
+
+
 def plot_vacuum_vessel_and_divertor(
     axis,
     mfile: MFile,
@@ -228,6 +261,25 @@ def plot_vacuum_vessel_and_divertor(
     mirror_negative_x :
         if True, mirror the plot to the negative x-axis (Default value = False)
     """
+    if "n_divertors" in mfile.data and mfile.get("n_divertors", scan=scan) == 0:
+        _plot_closed_shell(
+            axis,
+            radial_build,
+            mfile.get("triang95", scan=scan),
+            (
+                (
+                    "dr_shld_vv_gap_inboard",
+                    "dr_vv_outboard",
+                    "dz_vv_upper",
+                    "dz_vv_lower",
+                ),
+                ("dr_vv_inboard", "dr_shld_outboard", "dz_shld_upper", "dz_shld_lower"),
+            ),
+            VESSEL_COLOUR[colour_scheme - 1],
+            mirror_negative_x,
+        )
+        return
+
     cumulative_upper = radial_build.cumulative_upper
     cumulative_lower = radial_build.cumulative_lower
     upper = radial_build.upper
@@ -465,6 +517,20 @@ def plot_shield(
         if True, mirror the plot to the negative x-axis (Default value = False)
 
     """
+    if "n_divertors" in mfile.data and mfile.get("n_divertors", scan=scan) == 0:
+        _plot_closed_shell(
+            axis,
+            radial_build,
+            mfile.get("triang95", scan=scan),
+            (
+                ("dr_vv_inboard", "dr_shld_outboard", "dz_shld_upper", "dz_shld_lower"),
+                ("dr_shld_inboard", "vvblgapo", "dr_shld_blkt_gap", "dr_shld_blkt_gap"),
+            ),
+            SHIELD_COLOUR[colour_scheme - 1],
+            mirror_negative_x,
+        )
+        return
+
     cumulative_upper = radial_build.cumulative_upper
     cumulative_lower = radial_build.cumulative_lower
 
@@ -554,6 +620,20 @@ def plot_blanket(
     mirror_negative_x :
         if True, mirror the plot to the negative x-axis (Default value = False)
     """
+    if "n_divertors" in mfile.data and mfile.get("n_divertors", scan=scan) == 0:
+        _plot_closed_shell(
+            axis,
+            radial_build,
+            mfile.get("triang95", scan=scan),
+            (
+                ("vvblgapi", "dr_blkt_outboard", "dz_blkt_upper", "dz_blkt_upper"),
+                ("dr_blkt_inboard", "dr_fw_outboard", "dz_fw_upper", "dz_fw_upper"),
+            ),
+            BLANKET_COLOUR[colour_scheme - 1],
+            mirror_negative_x,
+        )
+        return
+
     cumulative_upper = radial_build.cumulative_upper
     cumulative_lower = radial_build.cumulative_lower
 
@@ -937,6 +1017,25 @@ def plot_firstwall(
     mirror_negative_x :
         if True, mirror the plot to the negative x-axis (Default value = False)
     """
+    if "n_divertors" in mfile.data and mfile.get("n_divertors", scan=scan) == 0:
+        _plot_closed_shell(
+            axis,
+            radial_build,
+            mfile.get("triang95", scan=scan),
+            (
+                ("dr_blkt_inboard", "dr_fw_outboard", "dz_fw_upper", "dz_fw_upper"),
+                (
+                    "dr_fw_inboard",
+                    "dr_fw_plasma_gap_outboard",
+                    "dz_fw_plasma_gap",
+                    "dz_fw_plasma_gap",
+                ),
+            ),
+            FIRSTWALL_COLOUR[colour_scheme - 1],
+            mirror_negative_x,
+        )
+        return
+
     cumulative_upper = radial_build.cumulative_upper
     cumulative_lower = radial_build.cumulative_lower
 

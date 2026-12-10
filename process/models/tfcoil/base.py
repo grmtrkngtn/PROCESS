@@ -265,7 +265,7 @@ class TFCoil(Model):
         ) = self.tf_coil_shape_inner(
             i_tf_shape=self.data.tfcoil.i_tf_shape,
             itart=self.data.physics.itart,
-            i_single_null=self.data.physics.i_single_null,
+            i_single_null=int(self.data.divertor.n_divertors != 2),
             r_tf_inboard_out=self.data.build.r_tf_inboard_out,
             r_cp_top=self.data.build.r_cp_top,
             rmajor=self.data.physics.rmajor,

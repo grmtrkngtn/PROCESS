@@ -38,6 +38,23 @@ def plot_main_power_flow(axis: plt.Axes, mfile: MFile, scan: int, fig: plt.Figur
     fig:
         The matplotlib figure object for additional annotations.
     """
+    if "n_divertors" in mfile.data and mfile.get("n_divertors", scan=scan) == 0:
+        plot_info(
+            axis,
+            [
+                ("p_plasma_exhaust_unallocated_mw", "Unallocated plasma exhaust", "MW"),
+                ("p_plant_primary_heat_mw", "Primary heat", "MW"),
+                ("p_plant_secondary_heat_mw", "Secondary heat", "MW"),
+                ("p_plant_electric_gross_mw", "Gross electric power", "MW"),
+                ("p_plant_electric_recirc_mw", "Recirculating electric power", "MW"),
+                ("p_plant_electric_net_mw", "Conditional net electric power", "MW"),
+            ],
+            mfile,
+            scan,
+        )
+        axis.set_title("Non-diverted tokamak power balance")
+        return
+
     axis.text(
         0.05,
         0.95,
@@ -1657,8 +1674,14 @@ def plot_power_info(axis: plt.Axes, mfile: MFile, scan: int):
         ("p_blkt_nuclear_heat_total_mw", "Nuclear heating in blanket", "MW"),
         ("p_shld_nuclear_heat_mw", "Nuclear heating in shield", "MW"),
         (p_cryo_plant_electric_mw, "TF cryogenic power", "MW"),
-        ("p_plasma_separatrix_mw", "Power to divertor", "MW"),
-        ("life_div_fpy", "Divertor life", "years"),
+        *(
+            [("p_plasma_exhaust_unallocated_mw", "Unallocated plasma exhaust", "MW")]
+            if "n_divertors" in mfile.data and mfile.get("n_divertors", scan=scan) == 0
+            else [
+                ("p_plasma_separatrix_mw", "Power to divertor", "MW"),
+                ("life_div_fpy", "Divertor life", "years"),
+            ]
+        ),
         ("p_plant_primary_heat_mw", "Primary (high grade) heat", "MW"),
         (gross_eff, "Gross cycle efficiency", "%"),
         (net_eff, "Net cycle efficiency", "%"),

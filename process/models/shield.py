@@ -43,6 +43,8 @@ class Shield(Model):
             dr_fw_inboard=self.data.build.dr_fw_inboard,
             dr_fw_outboard=self.data.build.dr_fw_outboard,
             dz_blkt_upper=self.data.build.dz_blkt_upper,
+            dz_fw_plasma_gap=self.data.build.dz_fw_plasma_gap,
+            dr_shld_blkt_gap=self.data.build.dr_shld_blkt_gap,
         )
         # D-shaped blanket and shield
         if (
@@ -151,6 +153,8 @@ class Shield(Model):
         dr_fw_inboard: float,
         dr_fw_outboard: float,
         dz_blkt_upper: float,
+        dz_fw_plasma_gap: float = 0.0,
+        dr_shld_blkt_gap: float = 0.0,
     ) -> float:
         """Calculate shield half-height.
 
@@ -177,6 +181,15 @@ class Shield(Model):
         dz_blkt_upper:
 
         """
+        if n_divertors == 0:
+            return (
+                0.5 * (z_plasma_xpoint_upper + z_plasma_xpoint_lower)
+                + dz_fw_plasma_gap
+                + 0.5 * (dr_fw_inboard + dr_fw_outboard)
+                + dz_blkt_upper
+                + dr_shld_blkt_gap
+            )
+
         z_bottom = z_plasma_xpoint_lower + dz_xpoint_divertor + dz_divertor
 
         # Calculate component internal upper half-height (m)

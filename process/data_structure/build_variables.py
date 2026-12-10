@@ -327,7 +327,9 @@ class BuildData:
     """vertical gap between x-point and divertor (m) (if = 0, it is calculated)"""
 
     dz_fw_plasma_gap: float = 0.60
-    """vertical gap between top of plasma and first wall (m) (= dz_xpoint_divertor if double-null)"""
+    """Vertical plasma-to-first-wall clearance (m). Applied on both sides with no divertor.
+    For double-null, the input initialisation sets it to dz_xpoint_divertor.
+    """
 
     dr_shld_blkt_gap: float = 0.05
     """gap between vacuum vessel and blanket (m)"""

@@ -189,6 +189,11 @@ class FirstWall(Model):
         dr_fw_outboard:
 
         """
+        if n_divertors == 0:
+            return (
+                0.5 * (z_plasma_xpoint_upper + z_plasma_xpoint_lower) + dz_fw_plasma_gap
+            )
+
         #  Half-height of first wall (internal surface)
         z_bottom = (
             z_plasma_xpoint_lower
@@ -323,7 +328,10 @@ class FirstWall(Model):
             If fhole+f_ster_div_single+f_a_fw_outboard_hcd is too high
             for a credible outboard wall area
         """
-        if n_divertors == 2:
+        if n_divertors == 0:
+            a_fw_outboard = a_fw_outboard_full_coverage * (1.0 - f_a_fw_outboard_hcd)
+            a_fw_inboard = a_fw_inboard_full_coverage
+        elif n_divertors == 2:
             # Double null configuration
             a_fw_outboard = a_fw_outboard_full_coverage * (
                 1.0e0 - 2.0e0 * f_ster_div_single - f_a_fw_outboard_hcd

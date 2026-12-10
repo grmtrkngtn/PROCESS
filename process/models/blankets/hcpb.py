@@ -54,16 +54,6 @@ class CCFE_HCPB(OutboardBlanket, InboardBlanket):
         # If Shafranov shift is added, the angle formula can be used where the shift is
         # added to the minor radius. For now, the shift is neglected and
         # the angle is calculated using the minor radius only.
-        self.data.blanket.deg_blkt_outboard_poloidal_plasma = (
-            self.blkt_outboard_poloidal_plasma_angle(
-                n_divertors=self.data.divertor.n_divertors,
-                deg_div_poloidal_plasma=self.data.divertor.deg_div_poloidal_plasma,
-            )
-        )
-        self.data.blanket.f_deg_blkt_outboard_poloidal_plasma = (
-            self.f_deg_blkt_outboard_poloidal_plasma
-        )
-
         self.data.blanket.deg_blkt_inboard_poloidal_plasma = (
             self.calculate_blkt_inboard_poloidal_plasma_angle(
                 rminor=self.data.physics.rminor,
@@ -74,6 +64,18 @@ class CCFE_HCPB(OutboardBlanket, InboardBlanket):
 
         self.data.blanket.f_deg_blkt_inboard_poloidal_plasma = (
             self.data.blanket.deg_blkt_inboard_poloidal_plasma / 360.0
+        )
+
+        outboard_angle = self.blkt_outboard_poloidal_plasma_angle(
+            n_divertors=self.data.divertor.n_divertors,
+            deg_div_poloidal_plasma=self.data.divertor.deg_div_poloidal_plasma,
+            deg_blkt_inboard_poloidal_plasma=(
+                self.data.blanket.deg_blkt_inboard_poloidal_plasma
+            ),
+        )
+        self.data.blanket.deg_blkt_outboard_poloidal_plasma = outboard_angle
+        self.data.blanket.f_deg_blkt_outboard_poloidal_plasma = (
+            self.f_deg_blkt_outboard_poloidal_plasma
         )
 
         dia_blkt_channel = pipe_hydraulic_diameter(
@@ -214,6 +216,17 @@ class CCFE_HCPB(OutboardBlanket, InboardBlanket):
             - f_geom_cp
         )
 
+        if self.data.divertor.n_divertors == 0:
+            # Apply the existing HCD/diagnostic aperture fraction to the wall sector.
+            # Neutrons intercepted there contribute to secondary heat.
+            f_geom_hcd = f_geom_blanket * self.data.fwbs.f_a_fw_outboard_hcd
+            f_geom_blanket -= f_geom_hcd
+            self.data.fwbs.p_fw_hcd_nuclear_heat_mw = (
+                f_geom_hcd * self.data.physics.p_neutron_total_mw
+            )
+        else:
+            self.data.fwbs.p_fw_hcd_nuclear_heat_mw = 0.0
+
         # Power to the first wall (MW)
         self.data.fwbs.p_fw_nuclear_heat_total_mw = (
             (
@@ -349,14 +362,13 @@ class CCFE_HCPB(OutboardBlanket, InboardBlanket):
 
         # Divertor mass (kg)
         self.data.divertor.a_div_surface_total = (
-            self.data.divertor.fdiva
+            self.data.divertor.n_divertors
+            * self.data.divertor.fdiva
             * 2.0
             * np.pi
             * self.data.physics.rmajor
             * self.data.physics.rminor
         )
-        if self.data.divertor.n_divertors == 2:
-            self.data.divertor.a_div_surface_total *= 2.0
         self.data.divertor.m_div_plate = (
             self.data.divertor.a_div_surface_total
             * self.data.divertor.den_div_structure
@@ -809,10 +821,17 @@ class CCFE_HCPB(OutboardBlanket, InboardBlanket):
             + self.data.current_drive.p_beam_orbit_loss_mw
             + self.data.physics.p_fw_alpha_mw
         )
+        if self.data.divertor.n_divertors == 0:
+            self.data.fwbs.psurffwo += self.data.current_drive.p_beam_shine_through_mw
         self.data.fwbs.psurffwi = self.data.fwbs.p_fw_rad_total_mw * (
             1 - self.data.first_wall.a_fw_outboard / self.data.first_wall.a_fw_total
         )
 
+        p_div_exhaust_mw = (
+            self.data.physics.p_plasma_separatrix_mw
+            if self.data.divertor.n_divertors
+            else 0.0
+        )
         match PumpingPowerModelTypes(self.data.fwbs.i_p_coolant_pumping):
             case PumpingPowerModelTypes.FRACTION_OF_HEAT:
                 # User sets mechanical pumping power directly
@@ -830,9 +849,13 @@ class CCFE_HCPB(OutboardBlanket, InboardBlanket):
                     psurffwi=self.data.fwbs.psurffwi,
                     psurffwo=self.data.fwbs.psurffwo,
                     p_blkt_nuclear_heat_total_mw=self.data.fwbs.p_blkt_nuclear_heat_total_mw,
-                    p_shld_nuclear_heat_mw=self.data.heat_transport.p_shld_nuclear_heat_mw,
+                    p_shld_nuclear_heat_mw=(
+                        self.data.fwbs.p_shld_nuclear_heat_mw
+                        if self.data.divertor.n_divertors == 0
+                        else self.data.heat_transport.p_shld_nuclear_heat_mw
+                    ),
                     p_cp_shield_nuclear_heat_mw=self.data.fwbs.p_cp_shield_nuclear_heat_mw,
-                    p_plasma_separatrix_mw=self.data.physics.p_plasma_separatrix_mw,
+                    p_plasma_separatrix_mw=p_div_exhaust_mw,
                     p_div_nuclear_heat_total_mw=self.data.fwbs.p_div_nuclear_heat_total_mw,
                     p_div_rad_total_mw=self.data.fwbs.p_div_rad_total_mw,
                 )
@@ -855,7 +878,7 @@ class CCFE_HCPB(OutboardBlanket, InboardBlanket):
                 self.data.heat_transport.p_div_coolant_pump_mw = (
                     self.data.heat_transport.f_p_div_coolant_pump_total_heat
                     * (
-                        self.data.physics.p_plasma_separatrix_mw
+                        p_div_exhaust_mw
                         + self.data.fwbs.p_div_nuclear_heat_total_mw
                         + self.data.fwbs.p_div_rad_total_mw
                     )
@@ -960,7 +983,7 @@ class CCFE_HCPB(OutboardBlanket, InboardBlanket):
                 self.data.heat_transport.p_div_coolant_pump_mw = (
                     self.data.heat_transport.f_p_div_coolant_pump_total_heat
                     * (
-                        self.data.physics.p_plasma_separatrix_mw
+                        p_div_exhaust_mw
                         + self.data.fwbs.p_div_nuclear_heat_total_mw
                         + self.data.fwbs.p_div_rad_total_mw
                     )

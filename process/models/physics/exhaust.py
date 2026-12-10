@@ -8,7 +8,6 @@ import numpy as np
 from process.core import constants
 from process.core import process_output as po
 from process.core.model import Model
-from process.data_structure.physics_variables import DivertorNumberModels
 from process.data_structure.stellarator_variables import StellaratorModel
 
 logger = logging.getLogger(__name__)
@@ -58,6 +57,19 @@ class PlasmaExhaust(Model):
             "OP ",
         )
 
+        if self.data.divertor.n_divertors == 0:
+            po.ovarre(
+                self.outfile,
+                "Separatrix power over major radius (MW/m)",
+                "(p_plasma_separatrix_rmajor_mw)",
+                self.data.physics.p_plasma_separatrix_rmajor_mw,
+                "OP ",
+            )
+            po.ocmmnt(
+                self.outfile, "Separatrix power requires an external exhaust system."
+            )
+            return
+
         if self.data.physics.p_plasma_separatrix_mw <= 0.001e0:
             logger.error(
                 "Possible problem with high radiation power, forcing "
@@ -75,10 +87,7 @@ class PlasmaExhaust(Model):
             )
             po.oblnkl(self.outfile)
 
-        if (
-            DivertorNumberModels(self.data.physics.i_single_null)
-            == DivertorNumberModels.DOUBLE_NULL
-        ):
+        if self.data.divertor.n_divertors == 2:
             # Double null divertor configuration
             po.ovarre(
                 self.outfile,
@@ -319,10 +328,7 @@ class PlasmaExhaust(Model):
                     desc, var, val = op
                     po.ovarre(self.outfile, desc, var, val, "OP ")
 
-            if (
-                DivertorNumberModels(self.data.physics.i_single_null)
-                == DivertorNumberModels.DOUBLE_NULL
-            ):
+            if self.data.divertor.n_divertors == 2:
                 po.oblnkl(self.outfile)
                 po.ocmmnt(self.outfile, "----------------------------")
                 po.oblnkl(self.outfile)

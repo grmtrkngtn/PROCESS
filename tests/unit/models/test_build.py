@@ -397,3 +397,31 @@ def test_invalid_n_divertors_raises(build, monkeypatch):
         match="n_divertors = 3 is invalid",
     ):
         build.calculate_vertical_build(output=False)
+
+
+def test_non_diverted_vertical_build_ignores_divertor_dimensions(build, monkeypatch):
+    data = build.data
+    monkeypatch.setattr(data.divertor, "n_divertors", 0)
+    monkeypatch.setattr(data.divertor, "dz_divertor", 5.0)
+    monkeypatch.setattr(data.build, "dz_xpoint_divertor", 4.0)
+    monkeypatch.setattr(data.physics, "rminor", 2.0)
+    monkeypatch.setattr(data.physics, "kappa", 1.5)
+
+    build.calculate_vertical_build(output=False)
+
+    bld = data.build
+    assert bld.z_tf_inside_half == pytest.approx(
+        3.0
+        + bld.dz_fw_plasma_gap
+        + bld.dz_fw_upper
+        + bld.dz_blkt_upper
+        + bld.dr_shld_blkt_gap
+        + bld.dz_shld_lower
+        + bld.dz_vv_lower
+        + bld.dz_shld_vv_gap
+        + bld.dz_shld_thermal
+        + bld.dr_tf_shld_gap
+    )
+    assert bld.dh_tf_inner_bore == pytest.approx(
+        bld.z_tf_top - bld.dr_tf_inboard + bld.z_tf_inside_half
+    )

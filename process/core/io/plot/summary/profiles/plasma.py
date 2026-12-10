@@ -97,11 +97,11 @@ def plot_n_profiles(prof, demo_ranges: bool, mfile: MFile, scan: int):
         "radius_plasma_pedestal_density_norm", scan=scan
     )
     ne0 = mfile.get("nd_plasma_electron_on_axis", scan=scan)
-    n_plasma_profile_elements = mfile.get("n_plasma_profile_elements", scan=scan)
+    n_plasma_profile_elements = int(mfile.get("n_plasma_profile_elements", scan=scan))
 
     # build electron profile and species profiles (scale with electron profile shape)
     if i_plasma_pedestal == 1:
-        rho = np.linspace(0, 1.0, int(n_plasma_profile_elements))
+        rho = np.linspace(0, 1.0, n_plasma_profile_elements)
         ne = np.zeros_like(rho)
 
         for i in range(len(rho)):

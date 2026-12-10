@@ -46,6 +46,12 @@ class WaterUse(Model):
             1 - self.data.heat_transport.eta_turbine
         )
 
+        if self.data.divertor.n_divertors == 0:
+            rejected_heat = (
+                self.data.power.p_turbine_loss_mw
+                + self.data.heat_transport.p_plant_secondary_heat_mw
+            )
+
         wastethermeng = rejected_heat * SECDAY
 
         if output:

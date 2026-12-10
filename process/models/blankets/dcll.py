@@ -107,16 +107,6 @@ class DCLL(InboardBlanket, OutboardBlanket):
         # If Shafranov shift is added, the angle formula can be used where the shift is
         # added to the minor radius. For now, the shift is neglected
         # and the angle is calculated using the minor radius only.
-        self.data.blanket.deg_blkt_outboard_poloidal_plasma = (
-            self.blkt_outboard_poloidal_plasma_angle(
-                n_divertors=self.data.divertor.n_divertors,
-                deg_div_poloidal_plasma=self.data.divertor.deg_div_poloidal_plasma,
-            )
-        )
-        self.data.blanket.f_deg_blkt_outboard_poloidal_plasma = (
-            self.f_deg_blkt_outboard_poloidal_plasma
-        )
-
         self.data.blanket.deg_blkt_inboard_poloidal_plasma = (
             self.calculate_blkt_inboard_poloidal_plasma_angle(
                 rminor=self.data.physics.rminor,
@@ -127,6 +117,18 @@ class DCLL(InboardBlanket, OutboardBlanket):
 
         self.data.blanket.f_deg_blkt_inboard_poloidal_plasma = (
             self.data.blanket.deg_blkt_inboard_poloidal_plasma / 360.0
+        )
+
+        outboard_angle = self.blkt_outboard_poloidal_plasma_angle(
+            n_divertors=self.data.divertor.n_divertors,
+            deg_div_poloidal_plasma=self.data.divertor.deg_div_poloidal_plasma,
+            deg_blkt_inboard_poloidal_plasma=(
+                self.data.blanket.deg_blkt_inboard_poloidal_plasma
+            ),
+        )
+        self.data.blanket.deg_blkt_outboard_poloidal_plasma = outboard_angle
+        self.data.blanket.f_deg_blkt_outboard_poloidal_plasma = (
+            self.f_deg_blkt_outboard_poloidal_plasma
         )
 
         dia_blkt_channel = pipe_hydraulic_diameter(
@@ -189,7 +191,9 @@ class DCLL(InboardBlanket, OutboardBlanket):
         output: bool
 
         """
-        if self.data.divertor.n_divertors == 2:
+        if self.data.divertor.n_divertors == 0:
+            covf = 1.0 - self.data.fwbs.f_a_fw_outboard_hcd
+        elif self.data.divertor.n_divertors == 2:
             # Double null configuration
             covf = (
                 1
@@ -227,8 +231,12 @@ class DCLL(InboardBlanket, OutboardBlanket):
 
         # HCD Apparatus
 
-        # No nuclear heating of the H & CD
-        self.data.fwbs.p_fw_hcd_nuclear_heat_mw = 0
+        # Account for the covered sector excluded from the DCLL wall/blanket model.
+        self.data.fwbs.p_fw_hcd_nuclear_heat_mw = (
+            self.data.physics.p_neutron_total_mw * self.data.fwbs.f_a_fw_outboard_hcd
+            if self.data.divertor.n_divertors == 0
+            else 0.0
+        )
         # Radiation power incident on HCD apparatus (MW)
         self.data.fwbs.p_fw_hcd_rad_total_mw = (
             self.data.physics.p_plasma_rad_mw * self.data.fwbs.f_a_fw_outboard_hcd
@@ -252,6 +260,8 @@ class DCLL(InboardBlanket, OutboardBlanket):
             + self.data.current_drive.p_beam_orbit_loss_mw
             + self.data.physics.p_fw_alpha_mw
         )
+        if self.data.divertor.n_divertors == 0:
+            self.data.fwbs.psurffwo += self.data.current_drive.p_beam_shine_through_mw
         self.data.fwbs.psurffwi = self.data.fwbs.p_fw_rad_total_mw * (
             1 - self.data.first_wall.a_fw_outboard / self.data.first_wall.a_fw_total
         )
@@ -353,6 +363,11 @@ class DCLL(InboardBlanket, OutboardBlanket):
         # User sets mechanical pumping power directly (primary_pumping_power)
         # Values of p_blkt_coolant_pump_mw, p_div_coolant_pump_mw, p_fw_coolant_pump_mw,
         # p_shld_coolant_pump_mw set in input file
+        p_div_exhaust_mw = (
+            self.data.physics.p_plasma_separatrix_mw
+            if self.data.divertor.n_divertors
+            else 0.0
+        )
         i_p_coolant_pumping = PumpingPowerModelTypes(self.data.fwbs.i_p_coolant_pumping)
         if i_p_coolant_pumping == PumpingPowerModelTypes.FRACTION_OF_HEAT:
             # User sets mechanical pumping power directly
@@ -372,7 +387,7 @@ class DCLL(InboardBlanket, OutboardBlanket):
                 p_blkt_nuclear_heat_total_mw=self.data.fwbs.p_blkt_nuclear_heat_total_mw,
                 p_shld_nuclear_heat_mw=self.data.fwbs.p_shld_nuclear_heat_mw,
                 p_cp_shield_nuclear_heat_mw=self.data.fwbs.p_cp_shield_nuclear_heat_mw,
-                p_plasma_separatrix_mw=self.data.physics.p_plasma_separatrix_mw,
+                p_plasma_separatrix_mw=p_div_exhaust_mw,
                 p_div_nuclear_heat_total_mw=self.data.fwbs.p_div_nuclear_heat_total_mw,
                 p_div_rad_total_mw=self.data.fwbs.p_div_rad_total_mw,
             )
@@ -388,7 +403,7 @@ class DCLL(InboardBlanket, OutboardBlanket):
             self.data.heat_transport.p_div_coolant_pump_mw = (
                 self.data.heat_transport.f_p_div_coolant_pump_total_heat
                 * (
-                    self.data.physics.p_plasma_separatrix_mw
+                    p_div_exhaust_mw
                     + self.data.fwbs.p_div_nuclear_heat_total_mw
                     + self.data.fwbs.p_div_rad_total_mw
                 )

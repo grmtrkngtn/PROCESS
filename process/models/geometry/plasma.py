@@ -32,6 +32,7 @@ def plasma_geometry(
     i_single_null: int,
     i_plasma_shape: int,
     square: float,
+    n_divertors: int | None = None,
 ) -> PlasmaGeometry:
     """Calculates radial and vertical distances and plasma elongation for the geometry
     of the plasma.
@@ -40,7 +41,7 @@ def plasma_geometry(
     as well as the plasma elongation,
     based on the given major radius, minor radius, triangularity, and elongation at 95%
     of the plasma surface.
-    It also considers whether the plasma configuration is single null or double null.
+    Diverted configurations include the separatrix extensions at the X-points.
 
     Parameters
     ----------
@@ -58,6 +59,9 @@ def plasma_geometry(
         Switch for plasma shape (0 for double arc, 1 for Sauter).
     square:
         Square term for Sauter plasma shape.
+
+    n_divertors:
+        Explicit divertor count, if available. Zero selects a closed plasma outline.
 
     Returns
     -------
@@ -83,22 +87,26 @@ def plasma_geometry(
         theta2 = np.arcsin((kappa * rminor) / r2)
         inang = 1.0 / r1
         outang = 1.5 / r2
-        match DivertorNumberModels(i_single_null):
-            case DivertorNumberModels.DOUBLE_NULL:
-                angs1 = np.linspace(
-                    -(inang + theta1) + np.pi,
-                    (inang + theta1) + np.pi,
-                    500,
-                    endpoint=True,
-                )
-                angs2 = np.linspace(
-                    -(outang + theta2), (outang + theta2), 500, endpoint=True
-                )
-            case DivertorNumberModels.SINGLE_NULL:
-                angs1 = np.linspace(
-                    -theta1 + np.pi, (inang + theta1) + np.pi, 500, endpoint=True
-                )
-                angs2 = np.linspace(-(outang + theta2), theta2, 500, endpoint=True)
+        if n_divertors == 0:
+            angs1 = np.linspace(np.pi - theta1, np.pi + theta1, 500)
+            angs2 = np.linspace(-theta2, theta2, 500)
+        else:
+            match DivertorNumberModels(i_single_null):
+                case DivertorNumberModels.DOUBLE_NULL:
+                    angs1 = np.linspace(
+                        -(inang + theta1) + np.pi,
+                        (inang + theta1) + np.pi,
+                        500,
+                        endpoint=True,
+                    )
+                    angs2 = np.linspace(
+                        -(outang + theta2), (outang + theta2), 500, endpoint=True
+                    )
+                case DivertorNumberModels.SINGLE_NULL:
+                    angs1 = np.linspace(
+                        -theta1 + np.pi, (inang + theta1) + np.pi, 500, endpoint=True
+                    )
+                    angs2 = np.linspace(-(outang + theta2), theta2, 500, endpoint=True)
 
         xs1 = -(r1 * np.cos(angs1) - x1)
         ys1 = r1 * np.sin(angs1)

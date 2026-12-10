@@ -1839,3 +1839,30 @@ def test_plant_electric_production(plantelecprodparam, monkeypatch, power):
     assert power.data.power.p_plant_core_systems_elec_mw == pytest.approx(
         plantelecprodparam.expected_pcoresystems
     )
+
+
+def test_unallocated_exhaust_is_outside_both_coolant_systems(power, monkeypatch):
+    data = power.data
+    monkeypatch.setattr(data.divertor, "n_divertors", 0)
+    monkeypatch.setattr(data.physics, "p_plasma_separatrix_mw", 250.0)
+    monkeypatch.setattr(data.fwbs, "p_fw_rad_total_mw", 50.0)
+    monkeypatch.setattr(data.fwbs, "p_blkt_nuclear_heat_total_mw", 900.0)
+    monkeypatch.setattr(data.fwbs, "i_thermal_electric_conversion", 1)
+    monkeypatch.setattr(data.fwbs, "i_p_coolant_pumping", 0)
+    monkeypatch.setattr(data.fwbs, "eta_coolant_pump_electric", 0.8)
+    monkeypatch.setattr(data.power, "delta_eta", 0.1)
+    monkeypatch.setattr(data.heat_transport, "p_div_coolant_pump_mw", 10.0)
+    monkeypatch.setattr(data.heat_transport, "p_fw_coolant_pump_mw", 12.0)
+    monkeypatch.setattr(data.heat_transport, "p_blkt_coolant_pump_mw", 18.0)
+    monkeypatch.setattr(data.heat_transport, "p_shld_coolant_pump_mw", 0.0)
+
+    power.component_thermal_powers()
+
+    assert data.heat_transport.eta_turbine == pytest.approx(0.411)
+    assert data.power.p_plasma_exhaust_unallocated_mw == pytest.approx(250)
+    assert data.power.p_div_heat_deposited_mw == 0
+    assert data.heat_transport.p_div_secondary_heat_mw == 0
+    assert data.power.p_div_coolant_pump_elec_mw == 0
+    assert data.heat_transport.p_plant_primary_heat_mw == pytest.approx(980)
+    assert data.heat_transport.p_coolant_pump_elec_total_mw == pytest.approx(37.5)
+    assert data.heat_transport.p_coolant_pump_loss_total_mw == pytest.approx(7.5)

@@ -54,10 +54,27 @@ class Cryostat(Model):
             np.max(self.data.pf_coil.z_pf_coil_upper) + self.data.blanket.dz_pf_cryostat
         )
 
+        if self.data.divertor.n_divertors == 0:
+            # A symmetric cryostat must clear the coils above and below the midplane.
+            self.data.fwbs.z_cryostat_half_inside = max(
+                self.data.fwbs.z_cryostat_half_inside,
+                -np.min(self.data.pf_coil.z_pf_coil_lower)
+                + self.data.blanket.dz_pf_cryostat,
+            )
+
         # Vertical clearance between TF coil and cryostat (m)
         self.data.buildings.dz_tf_cryostat = self.data.fwbs.z_cryostat_half_inside - (
             self.data.build.z_tf_inside_half + self.data.build.dr_tf_inboard
         )
+
+        if self.data.divertor.n_divertors == 0:
+            self.data.buildings.dz_tf_cryostat = (
+                self.data.fwbs.z_cryostat_half_inside
+                - max(
+                    self.data.build.z_tf_top,
+                    self.data.build.z_tf_inside_half + self.data.build.dr_tf_inboard,
+                )
+            )
 
         # Internal cryostat space volume [m^3]
         self.data.fwbs.vol_cryostat_internal = (

@@ -172,9 +172,10 @@ class Availability(Model):
 
         # TODO Issue #834
         # Add a test for pflux_div_heat_load_mw=0
-        self.data.divertor.pflux_div_heat_load_mw = max(
-            self.data.divertor.pflux_div_heat_load_mw, 1.0e-10
-        )
+        if self.data.divertor.n_divertors:
+            self.data.divertor.pflux_div_heat_load_mw = max(
+                self.data.divertor.pflux_div_heat_load_mw, 1.0e-10
+            )
 
         # Divertor lifetime (years)
         self.data.costs.life_div_fpy = self.divertor_lifetime()
@@ -213,7 +214,10 @@ class Availability(Model):
             == AvailabilityModel.WARD_TAYLOR
         ):
             # Which component has the shorter life?
-            if self.data.costs.life_div_fpy < self.data.fwbs.life_blkt_fpy:
+            if self.data.divertor.n_divertors == 0:
+                ld = lb = self.data.fwbs.life_blkt_fpy
+                td = self.data.costs.t_blkt_replace_yrs
+            elif self.data.costs.life_div_fpy < self.data.fwbs.life_blkt_fpy:
                 ld = self.data.costs.life_div_fpy
                 lb = self.data.fwbs.life_blkt_fpy
                 td = self.data.costs.t_div_replace_yrs
@@ -226,9 +230,11 @@ class Availability(Model):
             n = math.ceil(lb / ld) - 1
 
             # Planned unavailability
-            uplanned = (n * td + self.data.costs.tcomrepl) / (
-                (n + 1) * ld + (n * td + self.data.costs.tcomrepl)
+            replacement_time = (
+                self.data.costs.tcomrepl if self.data.divertor.n_divertors else td
             )
+            downtime = n * td + replacement_time
+            uplanned = downtime / ((n + 1) * ld + downtime)
 
             # Unplanned unavailability
             # Rather than simply summing the individual terms, the following protects
@@ -236,7 +242,8 @@ class Availability(Model):
 
             uutot = self.data.costs.uubop  # balance of plant
             uutot += (1.0e0 - uutot) * self.data.costs.uucd  # current drive
-            uutot += (1.0e0 - uutot) * self.data.costs.uudiv  # divertor
+            if self.data.divertor.n_divertors:
+                uutot += (1.0e0 - uutot) * self.data.costs.uudiv
             uutot += (1.0e0 - uutot) * self.data.costs.uufuel  # fuel system
             uutot += (1.0e0 - uutot) * self.data.costs.uufw  # first wall + blanket
             uutot += (1.0e0 - uutot) * self.data.costs.uumag  # magnets
@@ -348,7 +355,10 @@ class Availability(Model):
             AvailabilityModel(self.data.costs.i_plant_availability)
             == AvailabilityModel.WARD_TAYLOR
         ):
-            if self.data.costs.life_div_fpy < self.data.fwbs.life_blkt_fpy:
+            if (
+                self.data.divertor.n_divertors
+                and self.data.costs.life_div_fpy < self.data.fwbs.life_blkt_fpy
+            ):
                 po.ovarre(
                     self.outfile,
                     "Time needed to replace divertor (years)",
@@ -657,6 +667,8 @@ class Availability(Model):
 
         # Mean time to repair divertor is 70% of time taken to replace blanket
         # This is taken from Oliver Crofts 2014 paper
+        if self.data.divertor.n_divertors == 0:
+            return mttr_blanket / (self.data.fwbs.life_blkt_fpy + mttr_blanket)
         mttr_divertor = 0.7e0 * mttr_blanket
 
         #  Which component has the shorter life?
@@ -832,6 +844,9 @@ class Availability(Model):
         float
             unplanned unavailability of the divertor
         """
+        if self.data.divertor.n_divertors == 0:
+            return 0.0
+
         # Calculate cycle limit in terms of days
         # Number of cycles between planned blanket replacements, N
         n = (
@@ -1296,7 +1311,9 @@ class Availability(Model):
         # Shortest component lifetime + time to replace
         shortest_lifetime = min(
             self.data.fwbs.life_blkt_fpy,
-            self.data.costs.life_div_fpy,
+            self.data.costs.life_div_fpy
+            if self.data.divertor.n_divertors
+            else self.data.costs.life_plant,
             self.data.costs.cplife,
             self.data.costs.life_hcd_fpy,
             self.data.costs.life_plant,
@@ -1586,6 +1603,9 @@ class Availability(Model):
         float
             Divertor lifetime
         """
+        if self.data.divertor.n_divertors == 0:
+            return 0.0
+
         # Divertor lifetime
         # Either 0.0, calculated from allowable divertor fluence and heat load,
         # or lifetime of the plant

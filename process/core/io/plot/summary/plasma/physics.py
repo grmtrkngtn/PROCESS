@@ -354,6 +354,9 @@ def plot_plasma(
         i_single_null=i_single_null,
         i_plasma_shape=i_plasma_shape,
         square=plasma_square,
+        n_divertors=mfile.get("n_divertors", scan=scan)
+        if "n_divertors" in mfile.data
+        else None,
     )
 
     # Apply mirror transformation if requested

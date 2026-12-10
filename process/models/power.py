@@ -45,6 +45,7 @@ class Power(Model):
 
     def __init__(self):
         self.outfile = constants.NOUT
+        self._inactive_divertor_pump_power_mw: float | None = None
         self.mfile = constants.MFILE
 
     def output(self):
@@ -829,6 +830,29 @@ class Power(Model):
                 + self.data.heat_transport.p_blkt_coolant_pump_mw
             )
 
+        divertor = self.data.divertor
+        if divertor.n_divertors == 0:
+            if (
+                i_p_coolant_pumping == PumpingPowerModelTypes.USER_INPUT
+                and self._inactive_divertor_pump_power_mw is None
+            ):
+                self._inactive_divertor_pump_power_mw = (
+                    self.data.heat_transport.p_div_coolant_pump_mw
+                )
+            self.data.heat_transport.p_div_coolant_pump_mw = 0.0
+            self.data.power.p_plasma_exhaust_unallocated_mw = (
+                self.data.physics.p_plasma_separatrix_mw
+            )
+            self.data.power.delta_eta = 0.0
+        else:
+            self.data.power.p_plasma_exhaust_unallocated_mw = 0.0
+            if self._inactive_divertor_pump_power_mw is not None:
+                if i_p_coolant_pumping == PumpingPowerModelTypes.USER_INPUT:
+                    self.data.heat_transport.p_div_coolant_pump_mw = (
+                        self._inactive_divertor_pump_power_mw
+                    )
+                self._inactive_divertor_pump_power_mw = None
+
         #  Account for pump electrical inefficiencies. The coolant pumps are not
         # assumed to be 100% efficient so the electric power to run them is greater
         # than the power deposited in the coolant.
@@ -951,15 +975,21 @@ class Power(Model):
                 + self.data.fwbs.p_div_rad_total_mw
             )
             + self.data.heat_transport.p_div_coolant_pump_mw
+            if self.data.divertor.n_divertors
+            else 0.0
         )
 
-        #  Heat removal from first wall and divertor (MW) (only used in costs.f90)
-        i_p_coolant_pumping = PumpingPowerModelTypes(self.data.fwbs.i_p_coolant_pumping)
-        if i_p_coolant_pumping != PumpingPowerModelTypes.INPUT_PRESSURE_DROP:
+        # First-wall and divertor heat removal used by the 1990 cost model.
+        if (
+            self.data.divertor.n_divertors == 0
+            or i_p_coolant_pumping != PumpingPowerModelTypes.INPUT_PRESSURE_DROP
+        ):
             self.data.heat_transport.p_fw_div_heat_deposited_mw = (
                 self.data.power.p_fw_heat_deposited_mw
                 + self.data.power.p_div_heat_deposited_mw
             )
+        else:
+            self.data.heat_transport.p_fw_div_heat_deposited_mw = 0.0
 
         #  Thermal to electric efficiency
         self.data.heat_transport.eta_turbine = self.plant_thermal_efficiency(
@@ -1001,7 +1031,7 @@ class Power(Model):
             self.data.heat_transport.p_div_secondary_heat_mw = 0.0e0
             # Divertor primary/secondary power switch: contributes to energy
             # generation cycle
-            self.data.power.i_div_primary_heat = 1
+            self.data.power.i_div_primary_heat = int(self.data.divertor.n_divertors > 0)
 
         if abs(self.data.heat_transport.p_plant_primary_heat_mw) < 1.0e-4:
             logger.error(f"{'ERROR Primary thermal power is zero or negative'}")
@@ -1010,6 +1040,8 @@ class Power(Model):
         self.data.power.f_p_div_primary_heat = (
             self.data.power.p_div_heat_deposited_mw
             / self.data.heat_transport.p_plant_primary_heat_mw
+            if self.data.divertor.n_divertors
+            else 0.0
         )
         # Loss in efficiency as this primary power is collecetd at very low temperature
         self.data.power.delta_eta = 0.339 * self.data.power.f_p_div_primary_heat
@@ -1263,7 +1295,9 @@ class Power(Model):
         po.oblnkl(self.outfile)
         po.ovarre(
             self.outfile,
-            "Plasma separatrix power deposited in divertor [MW]",
+            "Total plasma separatrix power [MW]"
+            if self.data.divertor.n_divertors == 0
+            else "Plasma separatrix power deposited in divertor [MW]",
             "(p_plasma_separatrix_mw)",
             self.data.physics.p_plasma_separatrix_mw,
         )
@@ -1716,6 +1750,12 @@ class Power(Model):
                 self.data.heat_transport.p_plant_primary_heat_mw
                 * (1 - self.data.heat_transport.eta_turbine)
             )
+            if self.data.divertor.n_divertors == 0:
+                # Includes both coolant streams in a dual-coolant plant.
+                self.data.power.p_turbine_loss_mw = (
+                    self.data.heat_transport.p_plant_primary_heat_mw
+                    - self.data.heat_transport.p_plant_electric_gross_mw
+                )
 
             #  Total recirculating power
             self.data.heat_transport.p_plant_electric_recirc_mw = (

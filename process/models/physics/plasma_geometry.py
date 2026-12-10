@@ -535,7 +535,9 @@ class PlasmaGeom(Model):
         if self.data.stellarator.istell == StellaratorModel.DISABLED:
             match self.data.divertor.n_divertors:
                 case 0:
-                    po.ocmmnt(self.outfile, "Plasma configuration = limiter")
+                    po.ocmmnt(
+                        self.outfile, "Plasma configuration = non-diverted tokamak"
+                    )
                 case 1:
                     po.ocmmnt(
                         self.outfile, "Plasma configuration = single null divertor"

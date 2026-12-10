@@ -29,6 +29,9 @@ class PowerData:
 
     p_div_heat_deposited_mw: float = 0.0
 
+    p_plasma_exhaust_unallocated_mw: float = 0.0
+    """Separatrix power leaving the modeled plant for an unresolved exhaust system (MW)."""
+
     p_fw_heat_deposited_mw: float = 0.0
 
     p_blkt_heat_deposited_mw: float = 0.0

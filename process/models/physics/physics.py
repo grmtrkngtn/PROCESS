@@ -816,11 +816,6 @@ class Physics(Model):
             self.data.physics.pscalingmw - self.data.physics.p_plasma_edge_rad_mw
         )
 
-        # Numerical positivity regularisation for downstream physics.
-        # This does NOT make a negative raw edge power budget physically valid.
-        # Preserve the original PROCESS transformation to minimise changes.
-        psep_raw = self.data.physics.p_plasma_separatrix_raw_mw
-        self.data.physics.p_plasma_separatrix_mw = psep_raw / (1.0 - np.exp(-psep_raw))
         self.data.physics.p_plasma_separatrix_mw = (
             self.data.physics.p_plasma_separatrix_raw_mw
         )
@@ -832,15 +827,18 @@ class Physics(Model):
             )
         )
 
-        self.data.physics.p_div_bt_q_aspect_rmajor_mw = (
-            self.exhaust.calculate_eu_demo_re_attachment_metric(
+        if self.data.divertor.n_divertors:
+            reattachment_metric = self.exhaust.calculate_eu_demo_re_attachment_metric(
                 p_plasma_separatrix_mw=self.data.physics.p_plasma_separatrix_mw,
                 b_plasma_toroidal_on_axis=self.data.physics.b_plasma_toroidal_on_axis,
                 q95=self.data.physics.q95,
                 aspect=self.data.physics.aspect,
                 rmajor=self.data.physics.rmajor,
             )
-        )
+            self.data.physics.p_div_bt_q_aspect_rmajor_mw = reattachment_metric
+
+        else:
+            self.data.physics.p_div_bt_q_aspect_rmajor_mw = 0.0
 
         # ===============================
 
@@ -869,6 +867,11 @@ class Physics(Model):
                 self.data.physics.p_div_lower_separatrix_mw,
                 self.data.physics.p_div_upper_separatrix_mw,
             )
+
+        else:
+            self.data.physics.p_div_lower_separatrix_mw = 0.0
+            self.data.physics.p_div_upper_separatrix_mw = 0.0
+            self.data.physics.p_div_separatrix_max_mw = 0.0
 
         # Resistive diffusion time = current penetration time ~ mu0.a^2/resistivity
         self.data.physics.t_plasma_res_diffusion = res_diff_time(
@@ -941,6 +944,94 @@ class Physics(Model):
 
         # ============================================================
 
+        self.calculate_divertor_power_splits()
+
+        # Calculate some derived quantities that may not have been defined earlier
+        self.data.physics.p_plasma_heating_total_mw = (
+            self.calculate_total_plasma_heating_power(
+                f_p_alpha_plasma_deposited=self.data.physics.f_p_alpha_plasma_deposited,
+                p_alpha_total_mw=self.data.physics.p_alpha_total_mw,
+                p_non_alpha_charged_mw=self.data.physics.p_non_alpha_charged_mw,
+                p_plasma_ohmic_mw=self.data.physics.p_plasma_ohmic_mw,
+                p_hcd_injected_total_mw=self.data.current_drive.p_hcd_injected_total_mw,
+            )
+        )
+        self.data.physics.f_p_plasma_separatrix_rad = (
+            self.exhaust.calculate_radiation_fraction(
+                p_plasma_rad_mw=self.data.physics.p_plasma_rad_mw,
+                p_plasma_heating_mw=self.data.physics.p_plasma_heating_total_mw,
+            )
+        )
+
+        self.data.physics.rad_fraction_total = (
+            self.data.physics.f_p_plasma_separatrix_rad
+            + (1.0e0 - self.data.physics.f_p_plasma_separatrix_rad)
+            * self.data.physics.rad_fraction_sol
+        )
+        self.data.physics.pradsolmw = (
+            self.data.physics.rad_fraction_sol * self.data.physics.p_plasma_separatrix_mw
+        )
+
+        if self.data.divertor.n_divertors and 78 in self.data.numerics.icc:
+            po.write(
+                self.outfile,
+                (
+                    "reinke t and fz, physics = "
+                    f"{self.data.physics.temp_plasma_separatrix_electron_kev} , "
+                    f"{self.data.reinke.fzmin}"
+                ),
+            )
+            fgw = (
+                self.data.physics.nd_plasma_electron_max_array[6]
+                / self.data.physics.nd_plasma_electrons_vol_avg
+            )
+            # calculate separatrix temperature, if Reinke criterion is used
+            self.data.physics.temp_plasma_separatrix_electron_kev = reinke_tsep(
+                self.data.physics.b_plasma_toroidal_on_axis,
+                self.data.physics.p_plasma_separatrix_mw
+                / self.data.physics.p_l_h_threshold_mw,
+                self.data.physics.q95,
+                self.data.physics.rmajor,
+                self.data.physics.eps,
+                fgw,
+                self.data.physics.kappa,
+                self.data.reinke.lhat,
+            )
+
+            if self.data.reinke.fzmin >= 1.0e0:
+                logger.error(
+                    "REINKE IMPURITY MODEL: fzmin is greater than or equal to 1.0, this"
+                    " is at least notable"
+                )
+
+            impurity_frac = self.data.impurity_radiation.f_nd_impurity_electrons[
+                self.data.reinke.impvardiv
+            ]
+            po.write(
+                self.outfile,
+                (
+                    f" 'fzactual, frac, impvardiv = {self.data.reinke.fzactual},"
+                    f" {impurity_frac},"
+                    f" {self.data.reinke.impvardiv}"
+                ),
+            )
+
+    def calculate_divertor_power_splits(self):
+        """Evaluate target power sharing only for diverted plasmas."""
+        if self.data.divertor.n_divertors == 0:
+            self.data.physics.dr_plasma_outboard_midplane_separatrix_separation = 0.0
+            self.data.physics.f_p_div_inboard_separatrix = 0.0
+            self.data.physics.f_p_div_outboard_separatrix = 0.0
+            self.data.physics.f_p_div_lower_inboard_separatrix = 0.0
+            self.data.physics.f_p_div_lower_outboard_separatrix = 0.0
+            self.data.physics.f_p_div_upper_inboard_separatrix = 0.0
+            self.data.physics.f_p_div_upper_outboard_separatrix = 0.0
+            self.data.physics.p_div_lower_inboard_separatrix_mw = 0.0
+            self.data.physics.p_div_lower_outboard_separatrix_mw = 0.0
+            self.data.physics.p_div_upper_inboard_separatrix_mw = 0.0
+            self.data.physics.p_div_upper_outboard_separatrix_mw = 0.0
+            return
+
         # Issue #1559 Infinities in
         # physics_module.dr_plasma_outboard_midplane_separatrix_separation when running
         # single null in a double null machine
@@ -1002,76 +1093,6 @@ class Physics(Model):
             self.data.physics.f_p_div_upper_outboard_separatrix
             * self.data.physics.p_plasma_separatrix_mw
         )
-
-        # Calculate some derived quantities that may not have been defined earlier
-        self.data.physics.p_plasma_heating_total_mw = (
-            self.calculate_total_plasma_heating_power(
-                f_p_alpha_plasma_deposited=self.data.physics.f_p_alpha_plasma_deposited,
-                p_alpha_total_mw=self.data.physics.p_alpha_total_mw,
-                p_non_alpha_charged_mw=self.data.physics.p_non_alpha_charged_mw,
-                p_plasma_ohmic_mw=self.data.physics.p_plasma_ohmic_mw,
-                p_hcd_injected_total_mw=self.data.current_drive.p_hcd_injected_total_mw,
-            )
-        )
-        self.data.physics.f_p_plasma_separatrix_rad = (
-            self.exhaust.calculate_radiation_fraction(
-                p_plasma_rad_mw=self.data.physics.p_plasma_rad_mw,
-                p_plasma_heating_mw=self.data.physics.p_plasma_heating_total_mw,
-            )
-        )
-
-        self.data.physics.rad_fraction_total = (
-            self.data.physics.f_p_plasma_separatrix_rad
-            + (1.0e0 - self.data.physics.f_p_plasma_separatrix_rad)
-            * self.data.physics.rad_fraction_sol
-        )
-        self.data.physics.pradsolmw = (
-            self.data.physics.rad_fraction_sol * self.data.physics.p_plasma_separatrix_mw
-        )
-
-        if 78 in self.data.numerics.icc:
-            po.write(
-                self.outfile,
-                (
-                    "reinke t and fz, physics = "
-                    f"{self.data.physics.temp_plasma_separatrix_electron_kev} , "
-                    f"{self.data.reinke.fzmin}"
-                ),
-            )
-            fgw = (
-                self.data.physics.nd_plasma_electron_max_array[6]
-                / self.data.physics.nd_plasma_electrons_vol_avg
-            )
-            # calculate separatrix temperature, if Reinke criterion is used
-            self.data.physics.temp_plasma_separatrix_electron_kev = reinke_tsep(
-                self.data.physics.b_plasma_toroidal_on_axis,
-                self.data.physics.p_plasma_separatrix_mw
-                / self.data.physics.p_l_h_threshold_mw,
-                self.data.physics.q95,
-                self.data.physics.rmajor,
-                self.data.physics.eps,
-                fgw,
-                self.data.physics.kappa,
-                self.data.reinke.lhat,
-            )
-
-            if self.data.reinke.fzmin >= 1.0e0:
-                logger.error(
-                    "REINKE IMPURITY MODEL: fzmin is greater than or equal to 1.0, this"
-                    " is at least notable"
-                )
-
-            impurity_frac = self.data.impurity_radiation.f_nd_impurity_electrons[
-                self.data.reinke.impvardiv
-            ]
-            po.write(
-                self.outfile,
-                (
-                    f" 'fzactual, frac, impvardiv = {self.data.reinke.fzactual},"
-                    f" {impurity_frac},"
-                    f" {self.data.reinke.impvardiv}"
-                ),
-            )
 
     @staticmethod
     def calculate_current_profile_index_wesson(qstar: float, q0: float) -> float:
@@ -1846,7 +1867,11 @@ class Physics(Model):
             "See Figure in https://ukaea.github.io/PROCESS/physics-models/plasma_power_balance",
         )
         p_loss_mw = (
-            self.data.current_drive.f_p_beam_orbit_loss
+            (
+                self.data.current_drive.p_beam_orbit_loss_mw
+                if self.data.divertor.n_divertors == 0
+                else self.data.current_drive.f_p_beam_orbit_loss
+            )
             + self.data.current_drive.p_beam_shine_through_mw
             + self.data.physics.p_fw_alpha_mw
         )
@@ -1956,6 +1981,11 @@ class Physics(Model):
             + self.data.primary_pumping.p_fw_blkt_coolant_pump_mw
             + self.data.heat_transport.p_div_coolant_pump_mw
         )
+        if self.data.divertor.n_divertors == 0:
+            p_reactor_in += (
+                self.data.heat_transport.p_shld_coolant_pump_mw
+                + self.data.heat_transport.p_blkt_breeder_pump_mw
+            )
         p_reactor_out = (
             self.data.heat_transport.p_plant_primary_heat_mw
             + self.data.heat_transport.p_div_secondary_heat_mw
@@ -1963,6 +1993,7 @@ class Physics(Model):
             + self.data.fwbs.p_tf_nuclear_heat_mw
             + self.data.fwbs.p_fw_hcd_nuclear_heat_mw
             + self.data.fwbs.p_fw_hcd_rad_total_mw
+            + self.data.power.p_plasma_exhaust_unallocated_mw
         )
         p_reactor_imbalance_mw = p_reactor_in - p_reactor_out
         po.ocmmnt(self.outfile, "IN")
@@ -2008,6 +2039,21 @@ class Physics(Model):
             self.data.heat_transport.p_div_coolant_pump_mw,
             "OP ",
         )
+        if self.data.divertor.n_divertors == 0:
+            po.ovarre(
+                self.outfile,
+                "Power deposited by pump in the shield coolant (MW)",
+                "(p_shld_coolant_pump_mw)",
+                self.data.heat_transport.p_shld_coolant_pump_mw,
+                "OP ",
+            )
+            po.ovarre(
+                self.outfile,
+                "Power deposited by pump in the liquid breeder (MW)",
+                "(p_blkt_breeder_pump_mw)",
+                self.data.heat_transport.p_blkt_breeder_pump_mw,
+                "OP ",
+            )
         po.ovarre(
             self.outfile,
             "TOTAL (MW)",
@@ -2017,6 +2063,14 @@ class Physics(Model):
         )
         po.oblnkl(self.outfile)
         po.ocmmnt(self.outfile, "OUT")
+        if self.data.divertor.n_divertors == 0:
+            po.ovarre(
+                self.outfile,
+                "Unallocated plasma exhaust requiring an external system (MW)",
+                "(p_plasma_exhaust_unallocated_mw)",
+                self.data.power.p_plasma_exhaust_unallocated_mw,
+                "OP ",
+            )
         po.ovarre(
             self.outfile,
             "Total primary thermal power used for electricity production (MW)",
@@ -2088,6 +2142,13 @@ class Physics(Model):
             + self.data.heat_transport.p_tritium_plant_electric_mw
             + self.data.heat_transport.fachtmw
         )
+        if self.data.divertor.n_divertors == 0:
+            p_electric_demand += self.data.power.p_cp_coolant_pump_elec_mw
+            po.ocmmnt(
+                self.outfile,
+                "Electric output excludes heat recovery and electrical loads "
+                "of the external exhaust system.",
+            )
         p_electric_imbalance = (
             self.data.heat_transport.p_plant_electric_gross_mw - p_electric_demand
         )
@@ -2191,6 +2252,7 @@ class Physics(Model):
             self.data.heat_transport.p_plant_electric_net_mw
             + self.data.power.p_turbine_loss_mw
             + self.data.heat_transport.p_plant_secondary_heat_mw
+            + self.data.power.p_plasma_exhaust_unallocated_mw
         )
         p_plant_imbalance_mw = p_plant_in_mw - p_plant_out_mw
         po.ovarre(
@@ -2237,6 +2299,14 @@ class Physics(Model):
             self.data.heat_transport.p_plant_secondary_heat_mw,
             "OP ",
         )
+        if self.data.divertor.n_divertors == 0:
+            po.ovarre(
+                self.outfile,
+                "Unallocated plasma exhaust (MW)",
+                "(p_plasma_exhaust_unallocated_mw)",
+                self.data.power.p_plasma_exhaust_unallocated_mw,
+                "OP ",
+            )
         po.ovarre(
             self.outfile,
             "TOTAL (MW)",
@@ -2342,7 +2412,7 @@ class Physics(Model):
             "OP ",
         )
 
-        if 78 in self.data.numerics.icc:
+        if self.data.divertor.n_divertors and 78 in self.data.numerics.icc:
             po.osubhd(self.outfile, "Reinke Criterion :")
             po.ovarre(
                 self.outfile,
@@ -2427,7 +2497,7 @@ class Physics(Model):
                 "(temp_plasma_pedestal_electron_kev)",
                 self.data.physics.temp_plasma_pedestal_electron_kev,
             )
-            if 78 in self.data.numerics.icc:
+            if self.data.divertor.n_divertors and 78 in self.data.numerics.icc:
                 po.ovarre(
                     self.outfile,
                     "Electron temperature at separatrix (Tₑ,ₛₑₚ) [keV]",

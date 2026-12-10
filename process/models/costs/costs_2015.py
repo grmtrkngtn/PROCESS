@@ -879,7 +879,11 @@ class Costs2015(Model):
         #  Cost of ITER divertor
         self.data.costs_2015.s_cref[37] = 381.0e6
         #  Scale with max power to SOL (MW)
-        self.data.costs_2015.s_k[37] = self.data.physics.p_plasma_separatrix_mw
+        self.data.costs_2015.s_k[37] = (
+            self.data.physics.p_plasma_separatrix_mw
+            if self.data.divertor.n_divertors
+            else 0.0
+        )
         self.data.costs_2015.s_kref[37] = 140.0e0
         self.data.costs_2015.s_cost[37] = (
             self.data.costs_2015.s_cost_factor[37]

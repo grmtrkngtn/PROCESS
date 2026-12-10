@@ -29,7 +29,6 @@ from process.data_structure.pfcoil_variables import PFConductorModel
 from process.data_structure.physics_variables import (
     ConfinementMode,
     ConfinementTimeModel,
-    DivertorNumberModels,
 )
 from process.data_structure.stellarator_variables import StellaratorModel
 from process.data_structure.superconducting_tf_coil_variables import TFWPIntegerTurnType
@@ -604,6 +603,42 @@ def check_process(data, _inputs):
             f_nd_plasma_separatrix_greenwald=data.physics.f_nd_plasma_separatrix_greenwald,
         )
 
+    if "n_divertors" in (_inputs or {}):
+        if data.stellarator.istell or data.ife.ife:
+            raise ProcessValidationError("n_divertors is a tokamak configuration input")
+        # Keep the legacy switch consistent for code consuming older output conventions.
+        data.physics.i_single_null = int(data.divertor.n_divertors != 2)
+    elif data.divertor.n_divertors != 0 or "i_single_null" in (_inputs or {}):
+        data.divertor.n_divertors = 2 - data.physics.i_single_null
+
+    if data.divertor.n_divertors == 2:
+        data.build.dz_fw_plasma_gap = data.build.dz_xpoint_divertor
+        data.build.dz_shld_upper = data.build.dz_shld_lower
+        data.build.dz_vv_upper = data.build.dz_vv_lower
+        logger.warning(
+            "Double-null: Upper vertical build forced to match lower", stacklevel=2
+        )
+
+    if data.divertor.n_divertors == 0 and not (data.stellarator.istell or data.ife.ife):
+        active = data.numerics.icc[: data.numerics.n_constraints]
+        inapplicable = sorted({18, 68, 78}.intersection(active))
+        if inapplicable:
+            raise ProcessValidationError(
+                "Divertor constraints are unavailable with n_divertors = 0",
+                constraints=inapplicable,
+            )
+        if abs(data.numerics.i_figure_merit) == FiguresOfMerit.DIVERTOR_HEAT_LOAD:
+            raise ProcessValidationError("Figure of merit 9 requires a divertor")
+        if 170 in data.numerics.ixc[: data.numerics.n_iteration_variables]:
+            raise ProcessValidationError(
+                "Iteration variable 170 (deg_div_field_plate) requires a divertor"
+            )
+        if 85 in active and data.costs.i_cp_lifetime == 1:
+            raise ProcessValidationError(
+                "i_cp_lifetime = 1 requires a divertor. "
+                "Select another centrepost lifetime."
+            )
+
     if (
         data.numerics.icc[
             : data.numerics.n_equality_constraints
@@ -636,21 +671,6 @@ def check_process(data, _inputs):
                 "and is recommended for the Reinke model",
                 stacklevel=2,
             )
-    i_single_null = DivertorNumberModels(data.physics.i_single_null)
-    match i_single_null:
-        case DivertorNumberModels.DOUBLE_NULL:
-            data.divertor.n_divertors = 2
-            data.build.dz_fw_plasma_gap = data.build.dz_xpoint_divertor
-            data.build.dz_shld_upper = data.build.dz_shld_lower
-            data.build.dz_vv_upper = data.build.dz_vv_lower
-            logger.warning(
-                "Double-null: Upper vertical build forced to match lower", stacklevel=2
-            )
-        case (
-            DivertorNumberModels.SINGLE_NULL
-        ):  # i_single_null == DivertorNumberModels.SINGLE_NULL
-            data.divertor.n_divertors = 1
-
     #  Tight aspect ratio options (ST)
     if data.physics.itart == 1:
         data.globals.icase = "Tight aspect ratio tokamak model"
@@ -755,7 +775,7 @@ def check_process(data, _inputs):
             )
 
         # Check if a single null divertor is used in double null machine
-        if i_single_null == DivertorNumberModels.DOUBLE_NULL and (
+        if data.divertor.n_divertors == 2 and (
             data.physics.f_p_div_lower_separatrix in {1.0, 0.0}
         ):
             logger.error(
@@ -831,16 +851,16 @@ def check_process(data, _inputs):
                 j += 1
                 k += data.pf_coil.n_pf_coils_in_group[i]
 
-        if k == 1:
+        if data.divertor.n_divertors and k == 1:
             raise ProcessValidationError(
                 "Only 1 divertor coil (i_pf_location = 2) is not a valid configuration"
             )
-        if k > 2:
+        if data.divertor.n_divertors and k > 2:
             raise ProcessValidationError(
                 "More than 2 divertor coils (i_pf_location = 2)"
                 " is not a valid configuration"
             )
-        if i_single_null == DivertorNumberModels.SINGLE_NULL and j < 2:
+        if data.divertor.n_divertors == 1 and j < 2:
             raise ProcessValidationError(
                 "If i_single_null=1, use 2 individual divertor coils"
                 " (i_pf_location = 2, 2; n_pf_coils_in_group = 1, 1)"

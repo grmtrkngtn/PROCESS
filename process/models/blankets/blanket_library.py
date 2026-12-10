@@ -90,6 +90,7 @@ class BlanketLibrary(Model):
             dr_fw_outboard=self.data.build.dr_fw_outboard,
             dz_blkt_upper=self.data.build.dz_blkt_upper,
             n_divertors=self.data.divertor.n_divertors,
+            dz_fw_plasma_gap=self.data.build.dz_fw_plasma_gap,
         )
 
         # D-shaped blanket and shield
@@ -183,6 +184,7 @@ class BlanketLibrary(Model):
         dr_fw_outboard: float,
         dz_blkt_upper: float,
         n_divertors: int,
+        dz_fw_plasma_gap: float = 0.0,
     ) -> float:
         """Calculate the blanket half-height based on plasma and component geometry.
 
@@ -214,6 +216,13 @@ class BlanketLibrary(Model):
         float
             Calculated blanket half-height (m)
         """
+        if n_divertors == 0:
+            return (
+                0.5 * (z_plasma_xpoint_upper + z_plasma_xpoint_lower)
+                + dz_fw_plasma_gap
+                + 0.5 * (dr_fw_inboard + dr_fw_outboard)
+            )
+
         # Calculate component internal lower half-height (m)
         # Blanket
         z_bottom = (
@@ -3614,7 +3623,9 @@ class OutboardBlanket(BlanketLibrary):
 
     @staticmethod
     def blkt_outboard_poloidal_plasma_angle(
-        n_divertors: int, deg_div_poloidal_plasma: float
+        n_divertors: int,
+        deg_div_poloidal_plasma: float,
+        deg_blkt_inboard_poloidal_plasma: float = 180.0,
     ) -> float:
         """Calculate the poloidal angle subtended by the outboard blanket at the
         plasma mid-plane.
@@ -3622,7 +3633,7 @@ class OutboardBlanket(BlanketLibrary):
         Parameters
         ----------
         n_divertors : int
-            Number of divertors in the design (1 or 2).
+            Number of divertors in the design (0, 1 or 2).
         deg_div_poloidal_plasma : float
             Poloidal angle subtended by the divertor at the plasma mid-plane (degrees).
 
@@ -3634,15 +3645,16 @@ class OutboardBlanket(BlanketLibrary):
         Raises
         ------
         ProcessValueError
-            If n_divertors is not 1 or 2.
+            If n_divertors is not 0, 1 or 2.
         """
+        if n_divertors == 0:
+            return 360.0 - deg_blkt_inboard_poloidal_plasma
         if n_divertors == 1:
             return 180.0 + deg_div_poloidal_plasma
         if n_divertors == 2:
             return 180.0
         raise ProcessValueError(
-            f"n_divertors = {n_divertors} is an invalid option. Only 1 or 2 divertors "
-            f"are supported."
+            f"n_divertors = {n_divertors} is invalid. Only 0, 1 or 2 are supported."
         )
 
     @property

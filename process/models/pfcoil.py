@@ -493,7 +493,7 @@ class PFCoil(Model):
                                 )
                                 nocoil += 1
 
-                        case PFLocationTypes.ABOVE_TF:
+                        case PFLocationTypes.ABOVE_TF if self.data.divertor.n_divertors:
                             # PF coil is on top of the TF coil; divertor coil
                             # This is a fixed current for this calculation -- RK 07/12
 
@@ -532,9 +532,9 @@ class PFCoil(Model):
                                 )
                                 nocoil += 1
 
-                        case PFLocationTypes.OUTSIDE_TF:
-                            # PF coil is radially outside the TF coil
-                            # This is an equilibrium coil, current must be solved for
+                        case PFLocationTypes.OUTSIDE_TF | PFLocationTypes.ABOVE_TF:
+                            # On a non-diverted machine, above-TF coils provide
+                            # equilibrium field without the prescribed X-point current.
 
                             pcls0[ngrp0] = i + 1
                             ngrp0 += 1
@@ -556,7 +556,11 @@ class PFCoil(Model):
                             )
 
                 for ccount in range(ngrp0):
-                    ncls0[ccount] = 2
+                    ncls0[ccount] = (
+                        2
+                        if self.data.divertor.n_divertors
+                        else self.data.pf_coil.n_pf_coils_in_group[pcls0[ccount] - 1]
+                    )
                     rcls0[ccount, 0] = self.data.pf_coil.r_pf_coil_middle_group_array[
                         pcls0[ccount] - 1, 0
                     ]

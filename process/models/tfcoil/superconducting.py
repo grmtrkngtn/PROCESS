@@ -1357,6 +1357,14 @@ class SuperconductingTFCoil(TFCoil):
             + self.data.build.dz_shld_upper
             + (self.data.build.dz_vv_upper / 2)
         )
+        if self.data.divertor.n_divertors == 0:
+            bld = self.data.build
+            H_coil = 0.5 * (bld.z_tf_top + bld.z_tf_inside_half)
+            # Half-height of the vessel at the average upper/lower mid-thickness.
+            H_vv = self.data.blanket.dz_vv_half + 0.25 * (
+                bld.dz_vv_upper + bld.dz_vv_lower
+            )
+
         # ri and ro for VV dont consider the shield widths
         # because it is assumed the shield is on the plasma side
         # of the VV

@@ -22,6 +22,30 @@ class ScrapeOffLayer(Model):
 
     def run(self):
         """Calculate the scrape off layer physics and update the physics variables."""
+        if (
+            self.data.divertor.n_divertors == 0
+            and self.data.physics.p_plasma_separatrix_mw <= 0
+        ):
+            # No heat-flux width is defined by these scalings for nonpositive exhaust.
+            self.data.physics.len_div_outboard_lower_scarabosio15_power_spreading = 0.0
+            self.data.physics.len_plasma_sol_eich13_power_decay = 0.0
+            self.data.physics.len_plasma_sol_mast14_power_decay_1 = 0.0
+            self.data.physics.len_plasma_sol_mast14_power_decay_2 = 0.0
+            self.data.physics.len_plasma_sol_eich11_jet_power_decay = 0.0
+            self.data.physics.len_plasma_sol_eich11_jet_asdex_power_decay = 0.0
+            self.data.physics.len_sol_inboard_power_decay = 0.0
+            self.data.physics.a_plasma_outboard_sol_parallel = 0.0
+            self.data.physics.a_plasma_outboard_sol_eich13_parallel = 0.0
+            self.data.physics.pflux_plasma_outboard_sol_parallel_mw = 0.0
+            self.data.physics.pflux_plasma_outboard_sol_eich13_parallel_mw = 0.0
+            self.data.physics.len_div_outboard_lower_power_spreading = 0.0
+            if (
+                self.data.physics.i_len_sol_outboard_power_decay
+                != OutbordSOLPowerDecayLengthModel.USER_INPUT
+            ):
+                self.data.physics.len_sol_outboard_power_decay = 0.0
+            return
+
         self.data.physics.len_plasma_sol_eich13_power_decay = self.calculate_eich2013_sol_power_decay_length(  # noqa: E501
             p_plasma_separatrix_mw=self.data.physics.p_plasma_separatrix_mw,
             rmajor=self.data.physics.rmajor,
@@ -109,20 +133,31 @@ class ScrapeOffLayer(Model):
             self.data.physics.p_plasma_separatrix_mw
             * self.data.physics.f_p_div_outboard_separatrix
             / self.data.physics.a_plasma_outboard_sol_parallel
+            if self.data.divertor.n_divertors
+            else 0.0
         )
 
         self.data.physics.pflux_plasma_outboard_sol_eich13_parallel_mw = (
             self.data.physics.p_plasma_separatrix_mw
             / self.data.physics.a_plasma_outboard_sol_eich13_parallel
         )
-
-        self.data.physics.len_div_outboard_lower_scarabosio15_power_spreading = self.calculate_scarabosio2015_power_spreading_factor(  # noqa: E501
-            p_plasma_separatrix_mw=self.data.physics.p_plasma_separatrix_mw,
-            b_plasma_surface_poloidal_average=self.data.physics.b_plasma_surface_poloidal_average,
-            nd_plasma_separatrix_electron_19=self.data.physics.nd_plasma_separatrix_electron
-            / 1e19,
-            rmajor=self.data.physics.rmajor,
-        )
+        if (
+            self.data.divertor.n_divertors
+            and self.data.physics.nd_plasma_separatrix_electron > 0.0
+        ):
+            spreading = self.calculate_scarabosio2015_power_spreading_factor(
+                p_plasma_separatrix_mw=self.data.physics.p_plasma_separatrix_mw,
+                b_plasma_surface_poloidal_average=self.data.physics.b_plasma_surface_poloidal_average,
+                nd_plasma_separatrix_electron_19=(
+                    self.data.physics.nd_plasma_separatrix_electron / 1e19
+                ),
+                rmajor=self.data.physics.rmajor,
+            )
+            self.data.physics.len_div_outboard_lower_scarabosio15_power_spreading = (
+                spreading
+            )
+        else:
+            self.data.physics.len_div_outboard_lower_scarabosio15_power_spreading = 0.0
 
         self.data.physics.len_div_outboard_lower_power_spreading = (
             self.data.physics.len_div_outboard_lower_scarabosio15_power_spreading

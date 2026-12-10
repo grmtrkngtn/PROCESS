@@ -53,6 +53,11 @@ class Buildings(Model):
             self.data.build.z_tf_inside_half + self.data.build.dr_tf_outboard
         )
 
+        if self.data.divertor.n_divertors == 0:
+            tf_vertical_dim = (
+                self.data.build.dh_tf_inner_bore + 2 * self.data.build.dr_tf_outboard
+            )
+
         # Find mass of each TF coil, in tonnes
         tfmtn = 1.0e-3 * self.data.tfcoil.m_tf_coils_total / self.data.tfcoil.n_tf_coils
 
@@ -85,10 +90,14 @@ class Buildings(Model):
                 self.data.tfcoil.n_tf_coils,
                 self.data.build.r_shld_outboard_outer,
                 self.data.build.r_shld_inboard_inner,
-                2.0e0
-                * (self.data.build.z_tf_inside_half - self.data.build.dz_shld_vv_gap)
-                - self.data.build.dz_vv_upper
-                - self.data.build.dz_vv_lower,
+                2 * self.data.blanket.dz_vv_half
+                if self.data.divertor.n_divertors == 0
+                else (
+                    2.0e0
+                    * (self.data.build.z_tf_inside_half - self.data.build.dz_shld_vv_gap)
+                    - self.data.build.dz_vv_upper
+                    - self.data.build.dz_vv_lower
+                ),
                 self.data.fwbs.whtshld,
                 self.data.fwbs.r_cryostat_inboard,
                 self.data.heat_transport.helpow,
@@ -586,6 +595,8 @@ class Buildings(Model):
                     + self.data.build.dz_shld_vv_gap
                 )
             )
+            if self.data.divertor.n_divertors == 0:
+                hcomp_height = 2 * self.data.blanket.dz_vv_half
             hcomp_rad_thk = (
                 self.data.build.dr_shld_inboard
                 + self.data.build.dr_blkt_inboard
@@ -632,6 +643,8 @@ class Buildings(Model):
                     + self.data.build.dz_shld_vv_gap
                 )
             )
+            if self.data.divertor.n_divertors == 0:
+                hcomp_height = 2 * self.data.blanket.dz_vv_half
             hcomp_rad_thk = (
                 self.data.build.dr_fw_outboard
                 + self.data.build.dr_blkt_outboard
@@ -667,7 +680,7 @@ class Buildings(Model):
 
         # Divertor
         # Note: this estimation developed before the divertor design has been finalised
-        if self.data.costs.life_div_fpy != 0.0e0:  # noqa: RUF069
+        if self.data.divertor.n_divertors and self.data.costs.life_div_fpy != 0.0e0:  # noqa: RUF069
             hcomp_height = self.data.divertor.dz_divertor
             hcomp_rad_thk = 2 * self.data.physics.rminor
             hcomp_tor_thk = self.data.physics.rmajor + self.data.physics.rminor

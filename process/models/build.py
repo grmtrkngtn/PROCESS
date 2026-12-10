@@ -457,13 +457,13 @@ class Build(Model):
         Raises
         ------
         ProcessValueError
-            Only 1 or 2 divertors are supported
+            Only 0, 1 or 2 divertors are supported
 
         """
-        if self.data.divertor.n_divertors not in {1, 2}:
+        if self.data.divertor.n_divertors not in {0, 1, 2}:
             raise ProcessValueError(
                 f"n_divertors = {self.data.divertor.n_divertors} is invalid. "
-                "Only 1 or 2 divertors are supported."
+                "Only 0, 1 or 2 divertors are supported."
             )
 
         # Set the X-point heights for the top and bottom of the plasma
@@ -474,7 +474,10 @@ class Build(Model):
         self.data.build.z_plasma_xpoint_lower = (
             self.data.physics.rminor * self.data.physics.kappa
         )
-        i_single_null = DivertorNumberModels(self.data.physics.i_single_null)
+        if self.data.divertor.n_divertors == 0:
+            self.calculate_non_diverted_vertical_build(output)
+            return
+        i_single_null = DivertorNumberModels(2 - self.data.divertor.n_divertors)
 
         if output:
             po.oheadr(self.outfile, "Vertical Build")
@@ -483,9 +486,15 @@ class Build(Model):
                 self.mfile,
                 "Divertor null switch",
                 "(i_single_null)",
-                self.data.physics.i_single_null,
+                int(i_single_null),
             )
 
+            po.ovarre(
+                self.mfile,
+                "Number of divertors",
+                "(n_divertors)",
+                self.data.divertor.n_divertors,
+            )
             self._vertical_build_out(i_single_null)
 
             po.ovarre(
@@ -523,7 +532,7 @@ class Build(Model):
         )
 
         #  Vertical locations of divertor coils
-        match DivertorNumberModels(i_single_null):
+        match i_single_null:
             case DivertorNumberModels.DOUBLE_NULL:
                 self.data.build.z_tf_top = (
                     self.data.build.z_tf_inside_half + self.data.build.dr_tf_inboard
@@ -547,6 +556,85 @@ class Build(Model):
                 self.data.build.dz_tf_upper_lower_midplane = self.data.build.z_tf_top - (
                     self.data.build.z_tf_inside_half + self.data.build.dr_tf_inboard
                 )
+
+    def calculate_non_diverted_vertical_build(self, output: bool):
+        """Close both poloidal builds with first wall, blanket, shield and vessel."""
+        bld = self.data.build
+        bld.rspo = 0.0
+        bld.dz_fw_upper = 0.5 * (bld.dr_fw_inboard + bld.dr_fw_outboard)
+        common = [
+            ("Plasma half-height", "(z_plasma_xpoint_upper)", bld.z_plasma_xpoint_upper),
+            ("Plasma to first wall gap", "(dz_fw_plasma_gap)", bld.dz_fw_plasma_gap),
+            ("First wall", "(dz_fw_upper)", bld.dz_fw_upper),
+            ("Blanket", "(dz_blkt_upper)", bld.dz_blkt_upper),
+            ("Blanket to shield gap", "(dr_shld_blkt_gap)", bld.dr_shld_blkt_gap),
+        ]
+        outside_vessel = [
+            ("Vessel to thermal shield gap", "(dz_shld_vv_gap)", bld.dz_shld_vv_gap),
+            ("Thermal shield", "(dz_shld_thermal)", bld.dz_shld_thermal),
+            ("Thermal shield to TF coil gap", "(dr_tf_shld_gap)", bld.dr_tf_shld_gap),
+            ("TF coil", "(dr_tf_inboard)", bld.dr_tf_inboard),
+        ]
+        upper = [
+            *common,
+            ("Upper radiation shield", "(dz_shld_upper)", bld.dz_shld_upper),
+            ("Upper vacuum vessel", "(dz_vv_upper)", bld.dz_vv_upper),
+            *outside_vessel,
+        ]
+        lower = [
+            ("Plasma half-height", "(z_plasma_xpoint_lower)", bld.z_plasma_xpoint_lower),
+            *common[1:],
+            ("Lower radiation shield", "(dz_shld_lower)", bld.dz_shld_lower),
+            ("Lower vacuum vessel", "(dz_vv_lower)", bld.dz_vv_lower),
+            *outside_vessel,
+        ]
+        bld.z_tf_top = sum(thickness for _, _, thickness in upper)
+        bld.z_tf_inside_half = sum(thickness for _, _, thickness in lower[:-1])
+        bld.dz_tf_upper_lower_midplane = (
+            bld.z_tf_top - bld.dr_tf_inboard - bld.z_tf_inside_half
+        )
+        bld.dh_tf_inner_bore = bld.z_tf_top - bld.dr_tf_inboard + bld.z_tf_inside_half
+        bld.dz_tf_plasma_centre_offset = 0.5 * bld.dz_tf_upper_lower_midplane
+
+        if output:
+            po.oheadr(self.outfile, "Vertical Build")
+            po.ocmmnt(self.outfile, "Non-diverted tokamak")
+            po.ovarre(self.mfile, "Number of divertors", "(n_divertors)", 0)
+            po.ovarre(self.mfile, "Legacy null switch", "(i_single_null)", 1)
+            for desc, name, thickness in [*upper, lower[0], *lower[5:7]]:
+                po.ovarre(self.outfile, f"{desc} (m)", name, thickness)
+            for desc, name, value in (
+                ("X-point to divertor gap (m)", "(dz_xpoint_divertor)", 0.0),
+                ("Divertor thickness (m)", "(dz_divertor)", 0.0),
+                ("Upper TF coil outer height (m)", "(z_tf_top)", bld.z_tf_top),
+                (
+                    "Lower TF coil inner height (m)",
+                    "(z_tf_inside_half)",
+                    bld.z_tf_inside_half,
+                ),
+                ("Vertical TF bore (m)", "(dh_tf_inner_bore)", bld.dh_tf_inner_bore),
+                (
+                    "First-wall inner half-height (m)",
+                    "(dz_fw_half)",
+                    self.data.fwbs.dz_fw_half,
+                ),
+                (
+                    "TF coil vertical offset (m)",
+                    "(dz_tf_plasma_centre_offset)",
+                    bld.dz_tf_plasma_centre_offset,
+                ),
+                (
+                    "Cryostat vertical allowance (m)",
+                    "(dz_tf_cryostat)",
+                    self.data.buildings.dz_tf_cryostat,
+                ),
+                (
+                    "CS to TF internal height ratio",
+                    "(f_z_cs_tf_internal)",
+                    self.data.pf_coil.f_z_cs_tf_internal,
+                ),
+            ):
+                po.ovarre(self.outfile, desc, name, value)
 
     def divgeom(self, output: bool):
         """Divertor geometry calculation
@@ -1055,8 +1143,7 @@ class Build(Model):
         #  Top/bottom blanket thickness
         bld.dz_blkt_upper = 0.5e0 * (bld.dr_blkt_inboard + bld.dr_blkt_outboard)
 
-        i_single_null = DivertorNumberModels(self.data.physics.i_single_null)
-        if i_single_null == DivertorNumberModels.SINGLE_NULL:
+        if self.data.divertor.n_divertors != 2:
             #  Check if bld.dz_fw_plasma_gap has been set too small
             bld.dz_fw_plasma_gap = max(
                 0.5e0 * (bld.dr_fw_plasma_gap_inboard + bld.dr_fw_plasma_gap_outboard),

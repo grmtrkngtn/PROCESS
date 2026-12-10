@@ -92,8 +92,8 @@ class DivertorData:
     p_div_lower_rad_mw: float = 0.0
     """Lower divertor incident radiation power radiation power (MW)"""
 
-    n_divertors: int = 2
-    """Number of divertors (calculated from `i_single_null`)"""
+    n_divertors: int = 1
+    """Number of tokamak divertors (0, 1 or 2). Defaults to the count selected by i_single_null."""
 
     deg_div_poloidal_plasma: float = 0.0
     """Divertor poloidal angle subtended by plasma (degrees)"""

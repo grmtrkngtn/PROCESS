@@ -5,12 +5,149 @@ The principal outputs from the code are the divertor heat load, used to
 determine its lifetime, and its peak temperature. The divertor is cooled either 
 by gaseous helium or by pressurised water.
 
-Switch `i_single_null` controls the overall plasma configuration. Setting `i_single_null= 0` 
-corresponds to an up-down symmetric, double null configuration, while 
-`i_single_null= 1` (the default) assumes a single null plasma with the divertor at the 
-bottom of the machine. The vertical build and PF coil current scaling 
-algorithms take the value of this switch into account, although not the plasma 
-geometry at present.
+For tokamaks, use the IN.DAT input `n_divertors` to select the configuration.
+
+| `n_divertors` | Configuration |
+| ---: | --- |
+| 0 | Non-diverted tokamak |
+| 1 | Single null with a lower divertor |
+| 2 | Double null |
+
+An explicit `n_divertors` takes precedence over `i_single_null`. When the count
+is omitted, the legacy input selects the count (`i_single_null = 1` selects
+single null and is the default, and `i_single_null = 0` selects double null).
+Use `n_divertors` in the output to identify the configuration. For a
+non-diverted tokamak, the legacy flag retains the single-null encoding for
+readers of older output formats.
+
+## Non-diverted tokamaks
+
+The poloidal build closes above and below the plasma with the first wall,
+blanket, shield and vacuum vessel. It includes the usual plasma-to-wall,
+blanket-to-shield and shield-to-coil clearances. The midplane radial build
+and its major-radius constraint use the same stack as other tokamaks.
+The additional coverage is the fraction formerly occupied by divertors.
+Absolute areas and component masses also depend on the revised build. PROCESS
+continues to reserve the configured heating and current-drive (H&CD) and
+diagnostic apertures.
+
+The same confinement, radiation, transport and separatrix-power calculations
+apply. Upstream scrape-off layer widths remain available as scaling estimates.
+PROCESS disables divertor targets, the Brunner target split and Scarabosio
+target spreading. Remove constraints 18 (target heat flux), 68 (divertor
+reattachment), 78 (Reinke detachment) and iteration variable 170 (target plate
+angle) from the input. Figure of merit 9 (divertor heat flux) also requires a
+divertor. Select a centrepost lifetime other than the divertor
+lifetime when using constraint 85. The L–H threshold constraints and general
+plasma, wall and vacuum constraints retain their usual meaning and validity
+ranges.
+
+### Exhaust and plant power boundary
+
+`p_plasma_exhaust_unallocated_mw` is the full power crossing the separatrix
+(`p_plasma_separatrix_mw`). It includes the power that would radiate in the
+scrape-off layer after crossing that boundary. The reactor and plant balance
+tables include it as an outgoing energy stream. The first-wall radiation
+balance continues to use the radiation from inside the last closed flux
+surface. Increased first-wall radiation in this configuration comes from the
+removed divertor's share of that radiation.
+
+For a closed plasma power balance, the plant boundary satisfies
+
+$$
+P_{\mathrm{fusion}} + P_{\mathrm{multiplication}}
+= P_{\mathrm{net}} + P_{\mathrm{turbine,rejected}}
++ P_{\mathrm{secondary}} + P_{\mathrm{exhaust,unallocated}}.
+$$
+
+Gross electric power uses the recoverable heat in the implemented circuits.
+Recirculating power includes the electrical loads of those circuits and the
+remaining plant systems. Mechanical pump work heats the coolant, and the
+difference between the electrical input and mechanical work goes to secondary
+heat. Cooling-water demand uses the turbine losses and implemented secondary
+heat. PROCESS estimates auxiliary electricity through the existing plant
+loads. The unresolved exhaust is outside both coolant balances.
+
+**Net electric power is a conditional estimate.** It excludes the electrical
+consumption and potential thermal recovery of the alternative exhaust system.
+A complete design would also require that system's hardware, coolant, heat
+rejection, maintenance and costs.
+
+Vacuum vessel pump-down and fuelling throughput use the simple torus vacuum
+model with ITER-equivalent pump capacity. The existing vacuum electrical load
+(`vachtmw`) still applies. A design for the alternative exhaust and its ports,
+gas conductance and helium-ash removal is a separate requirement.
+
+### Controlled comparison
+
+This comparison uses `large_tokamak_eval.IN.DAT` with the same design, ECRH
+model (`i_hcd_primary = 10`), parabolic profiles, full core radiation weighting
+(`f_p_plasma_core_rad_reduction = 1`) and no divertor reattachment constraint in
+either input. The ECRH selection also avoids an existing scalar-profile error
+in the source input's lower-hybrid model. PROCESS solves the same plasma and
+fuel-ion consistency equations in both runs. Turbine efficiency is 0.40. The
+source inputs and checks are in `tests/integration/test_non_diverted_tokamak.py`.
+
+| Term | Single null | No divertor | Change |
+| --- | ---: | ---: | ---: |
+| Fusion power (MW) | 1,661.93 | 1,661.93 | 0.00 |
+| Separatrix power (MW) | 254.87 | 254.87 | 0.00 |
+| Unallocated plasma exhaust (MW) | 0.00 | 254.87 | +254.87 |
+| Radiation from inside the last closed flux surface (MW) | 139.36 | 139.36 | 0.00 |
+| First-wall radiation (MW) | 129.26 | 139.36 | +10.10 |
+| Divertor radiation (MW) | 10.10 | 0.00 | −10.10 |
+| Divertor neutron heating (MW) | 96.17 | 0.00 | −96.17 |
+| First-wall nuclear heating (MW) | 182.49 | 192.63 | +10.14 |
+| Blanket nuclear heating (MW) | 1,377.14 | 1,488.98 | +111.84 |
+| Shield nuclear heating (MW) | 1.51 | 1.57 | +0.07 |
+| Blanket energy multiplication (MW, included in nuclear heat) | 330.93 | 356.80 | +25.87 |
+| Divertor thermal power including its pump (MW) | 362.95 | 0.00 | −362.95 |
+| First-wall and blanket thermal power including their pumps (MW) | 1,873.18 | 2,018.23 | +145.05 |
+| Primary heat (MW) | 2,237.64 | 2,019.82 | −217.83 |
+| Secondary heat rejected by other circuits (MW) | 225.89 | 224.73 | −1.16 |
+| Turbine heat rejection (MW) | 1,342.59 | 1,211.89 | −130.70 |
+| First-wall and blanket pump shaft power (MW) | 167.58 | 180.56 | +12.98 |
+| Divertor pump shaft power (MW) | 1.81 | 0.00 | −1.81 |
+| Coolant pump electrical power (MWe) | 194.71 | 207.55 | +12.84 |
+| Coolant pump electrical losses (MW) | 25.31 | 26.98 | +1.67 |
+| Other core system electricity (MWe) | 125.97 | 123.14 | −2.83 |
+| H&CD electrical power (MWe) | 150.00 | 150.00 | 0.00 |
+| Recirculating power (MWe) | 470.67 | 480.69 | +10.01 |
+| Gross power (MWe) | 895.06 | 807.93 | −87.13 |
+| Net power (MWe) | 424.38 | 327.24 | −97.14 |
+
+The revised geometry transfers neutron interception from the divertor to the
+blanket sector, where the blanket multiplication factor applies. The recovered
+primary heat still falls by 217.83 MW because the full divertor circuit and
+its separatrix heat leave the primary system. At 40% efficiency, gross power
+falls by 87.13 MWe. First-wall and blanket pumping increases with the load
+and outweighs the eliminated divertor pumping. Pump electrical demand rises by
+12.84 MWe. Shorter magnet and building dimensions reduce the estimated
+facility base load by 2.23 MWe, cryogenics by 0.46 MWe, and PF supplies by
+0.14 MWe. TF supplies, H&CD, vacuum and tritium plant electrical loads are
+equal in the two runs. The resulting net change is −97.14 MWe. The plant
+balance closes to within 1 µW in both runs when the unresolved stream is
+included.
+
+### Model limits
+
+The neutronics, coverage and thermal-hydraulics calculations retain their
+systems-level geometry and material assumptions. HCPB normalises deposition
+in the wall and blanket sector to its intercepted neutron power, and DCLL
+uses its prescribed first-wall and blanket fractions. For both models,
+the excluded H&CD sector is accounted for as secondary neutron heating
+without blanket multiplication. PROCESS has no tokamak tritium breeding
+ratio calculation, so the increased coverage does not establish tritium
+self-sufficiency.
+
+The calculations retain configured PF coils. Conventional above-TF groups
+contribute to the equilibrium solution in place of prescribed X-point
+currents. The model uses the specified plasma shape and approximate component
+shells. A dedicated magnetic equilibrium, limiter geometry, spatial heat loads,
+coolant design, ash handling and availability assessment require
+a model of the alternative exhaust and its integration into the plant.
+
+## Divertor heat-load models
 
 The Harrison-Kukushkin-Hotston divertor model[^1] developed for ITER is available, but is unlikely to be relevant for a reactor.
 

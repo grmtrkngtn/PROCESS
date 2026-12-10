@@ -21,6 +21,7 @@ class Divertor(Model):
 
     def __init__(self):
         self.outfile = constants.NOUT  # output file unit
+        self._inactive_divertor_heat_load_mw: float | None = None
 
     def output(self):
         """Output divertor information"""
@@ -38,6 +39,45 @@ class Divertor(Model):
         output :
             indicate whether output should be written to the output file, or not
         """
+        divertor = self.data.divertor
+        if divertor.n_divertors == 0:
+            if (
+                divertor.i_div_heat_load == DivertorHeatLoadModel.USER_INPUT
+                and self._inactive_divertor_heat_load_mw is None
+            ):
+                self._inactive_divertor_heat_load_mw = divertor.pflux_div_heat_load_mw
+            self.data.divertor.deg_div_poloidal_plasma = 0.0
+            self.data.divertor.pflux_div_heat_load_mw = 0.0
+            self.data.divertor.a_div_surface_total = 0.0
+            self.data.divertor.m_div_plate = 0.0
+            self.data.divertor.p_div_lower_nuclear_heat_mw = 0.0
+            self.data.divertor.p_div_upper_nuclear_heat_mw = 0.0
+            self.data.divertor.p_div_lower_rad_mw = 0.0
+            self.data.divertor.p_div_upper_rad_mw = 0.0
+            self.data.fwbs.f_ster_div_single = 0.0
+            self.data.fwbs.p_div_nuclear_heat_total_mw = 0.0
+            self.data.fwbs.p_div_rad_total_mw = 0.0
+            if output:
+                po.oheadr(self.outfile, "Divertor")
+                po.ocmmnt(self.outfile, "No divertor installed")
+                po.ovarre(
+                    self.outfile,
+                    "Divertor heat load (MW/m²)",
+                    "(pflux_div_heat_load_mw)",
+                    0.0,
+                )
+                po.ovarre(
+                    self.outfile,
+                    "Divertor poloidal angle (degrees)",
+                    "(deg_div_poloidal_plasma)",
+                    0.0,
+                )
+            return
+
+        if self._inactive_divertor_heat_load_mw is not None:
+            if divertor.i_div_heat_load == DivertorHeatLoadModel.USER_INPUT:
+                divertor.pflux_div_heat_load_mw = self._inactive_divertor_heat_load_mw
+            self._inactive_divertor_heat_load_mw = None
         self.data.divertor.deg_div_poloidal_plasma = self.single_divertor_angle
         self.data.fwbs.f_ster_div_single = (
             self.data.divertor.deg_div_poloidal_plasma / 360.0
@@ -79,7 +119,7 @@ class Divertor(Model):
                 self.data.build.dz_xpoint_divertor,
                 self.data.physics.p_plasma_separatrix_mw,
                 output=output,
-                i_single_null=self.data.physics.i_single_null,
+                i_single_null=2 - divertor.n_divertors,
                 dz_divertor=self.data.divertor.dz_divertor,
             )
             return

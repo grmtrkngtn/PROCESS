@@ -1,6 +1,7 @@
 """Module containing cost routines"""
 
 import logging
+import math
 
 import numpy as np
 
@@ -1995,6 +1996,12 @@ class Costs(Model):
                 1.0e-6 * self.data.vacuum.n_vac_pumps_high * self.data.costs.UCTPMP
             )
 
+        if self.data.divertor.n_divertors == 0:
+            self.data.costs.c2241 = (
+                1.0e-6
+                * math.ceil(self.data.vacuum.n_iter_vacuum_pumps)
+                * self.data.costs.UCCPMP
+            )
         self.data.costs.c2241 = self.data.costs.fkind * self.data.costs.c2241
 
         #  Account 224.2 : Backing pumps
@@ -2785,7 +2792,7 @@ class Costs(Model):
         #  Costs due to divertor renewal
         #  =============================
 
-        if self.data.ife.ife == 1:
+        if self.data.ife.ife == 1 or self.data.divertor.n_divertors == 0:
             anndiv = 0.0e0
             coediv = 0.0e0
         else:

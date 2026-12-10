@@ -59,8 +59,19 @@ class Vacuum(Model):
         bld = self.data.build
         phy = self.data.physics
 
+        if self.data.divertor.n_divertors == 0:
+            # The legacy duct model assumes a divertor chamber and a duct per TF bay.
+            vp.n_vv_vacuum_ducts = 0
+            vp.n_vac_pumps_high = 0
+            vp.dlscal = 0.0
+            vp.m_vv_vacuum_duct_shield = 0.0
+            vp.dia_vv_vacuum_ducts = 0.0
+            vp.n_iter_vacuum_pumps = self.vacuum_simple(output=output)
+            return
+
         match vp.i_vacuum_pumping:
             case "old":
+                vp.n_iter_vacuum_pumps = 0.0
                 (
                     pumpn,
                     vp.n_vv_vacuum_ducts,
@@ -155,7 +166,9 @@ class Vacuum(Model):
             self.outfile,
             "Switch for vacuum pumping model",
             "(i_vacuum_pumping)",
-            f'"{self.data.vacuum.i_vacuum_pumping}"',
+            '"simple"'
+            if self.data.divertor.n_divertors == 0
+            else f'"{self.data.vacuum.i_vacuum_pumping}"',
         )
         process_output.ocmmnt(
             self.outfile,
@@ -171,8 +184,15 @@ class Vacuum(Model):
 
         process_output.ovarre(
             self.outfile,
-            "Number of high vacuum pumps, each with the throughput of one ITER cryopump"
+            "Number of ITER-equivalent vacuum pumps required overall",
             "(n_iter_vacuum_pumps)",
+            npump,
+            "OP ",
+        )
+        process_output.ovarre(
+            self.outfile,
+            "Number of ITER-equivalent pumps required in steady state",
+            "(n_vac_pumps_steady)",
             n_iter_vacuum_pumps,
             "OP ",
         )
@@ -768,6 +788,8 @@ class VacuumVessel(Model):
             dr_fw_plasma_gap_outboard=self.data.build.dr_fw_plasma_gap_outboard,
             dr_fw_inboard=self.data.build.dr_fw_inboard,
             dr_fw_outboard=self.data.build.dr_fw_outboard,
+            dz_fw_plasma_gap=self.data.build.dz_fw_plasma_gap,
+            dr_shld_blkt_gap=self.data.build.dr_shld_blkt_gap,
         )
         # D-shaped blanket and shield
         if (
@@ -826,6 +848,8 @@ class VacuumVessel(Model):
         dr_fw_plasma_gap_outboard: float,
         dr_fw_inboard: float,
         dr_fw_outboard: float,
+        dz_fw_plasma_gap: float = 0.0,
+        dr_shld_blkt_gap: float = 0.0,
     ) -> float:
         """Calculate vacuum vessel internal half-height (m)
 
@@ -855,6 +879,17 @@ class VacuumVessel(Model):
 
         """
         z_bottom = z_tf_inside_half - dz_shld_vv_gap - dz_vv_lower
+
+        if n_divertors == 0:
+            z_top = (
+                z_plasma_xpoint_upper
+                + dz_fw_plasma_gap
+                + 0.5 * (dr_fw_inboard + dr_fw_outboard)
+                + dz_blkt_upper
+                + dr_shld_blkt_gap
+                + dz_shld_upper
+            )
+            return 0.5 * (z_top + z_bottom)
 
         # Calculate component internal upper half-height (m)
         # If a double null machine then symmetric
