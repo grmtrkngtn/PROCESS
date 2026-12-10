@@ -244,7 +244,10 @@ ITERATION_VARIABLES = {
         1.0e18,
         1.0e23,
     ),
+    179: IterationVariable("alphan", "physics", 0.0, 5.0),
+    180: IterationVariable("alphat", "physics", 0.0, 5.0),
 }
+
 
 
 def check_iteration_variable(iteration_variable_value, name: str = ""):
