@@ -1638,6 +1638,7 @@ class InDat:
                 modified_line = f"* Obsolete: {line}"
                 change_made = f"Commented out obsolete variable: {variable_name}"
             else:
+                print(f"{variable_name=}, {replacement=}, {line=}")
                 modified_line = line.replace(variable_name, replacement, 1)
                 modified_line_with_comment = (
                     f"* Replaced '{variable_name}' with '{replacement}'\n{modified_line}"
