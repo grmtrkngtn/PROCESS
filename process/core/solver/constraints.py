@@ -741,23 +741,17 @@ def constraint_equation_21(constraint_registration, data):
     )
 
 
-@ConstraintManager.register_constraint(22, "MW", ">=")
+@ConstraintManager.register_constraint(22, "MW", "<=")
 def constraint_equation_22(constraint_registration, data):
-    """Equation for L-H power threshold limit to enforce L-mode
+    """Enforce L-mode by limiting power crossing the plasma separatrix.
 
-    f_l_mode_margin: a margin on the constraint
-    p_l_h_threshold_mw: L-H mode power threshold (MW)
-    p_plasma_separatrix_mw: power to conducted to the divertor region (MW)
-
-    Setting f_l_mode_margin != 1.0 enforces a margin on the constraint:
-    I.e.  p_l_h_threshold_mw >= f_l_mode_margin * p_plasma_separatrix_mw
-
-    For example, f_l_mode_margin = 1.2 will ensure that
-    p_l_h_threshold_mw is at least 1.2*p_plasma_separatrix_mw (ie in L-mode).
+    The upper bound is the L-H transition threshold divided by f_l_mode_margin.
+    A margin of 1.0 sets the bound at the transition threshold. Larger margins
+    require lower separatrix power.
     """
-    return geq(
-        data.physics.p_l_h_threshold_mw,
-        (data.constraints.f_l_mode_margin * data.physics.p_plasma_separatrix_mw),
+    return leq(
+        data.physics.p_plasma_separatrix_mw,
+        data.physics.p_l_h_threshold_mw / data.constraints.f_l_mode_margin,
         constraint_registration,
     )
 

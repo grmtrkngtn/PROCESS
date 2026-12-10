@@ -60,3 +60,24 @@ def test_helium_ash_balance_rejects_invalid_density(electron_density):
     data.physics.nd_plasma_electrons_vol_avg = electron_density
     with pytest.raises(ProcessValueError, match="positive finite electron density"):
         ConstraintManager.evaluate_constraint(62, data)
+
+
+@pytest.mark.parametrize(
+    ("margin", "separatrix_power", "upper_bound"),
+    [(1.0, 0.0, 60.0), (1.0, 60.0, 60.0), (1.0, 65.0, 60.0), (1.2, 55.0, 50.0)],
+)
+def test_l_mode_separatrix_power_limit(margin, separatrix_power, upper_bound):
+    data = DataStructure()
+    data.divertor.n_divertors = 0
+    data.physics.p_l_h_threshold_mw = 60.0
+    data.physics.p_plasma_separatrix_mw = separatrix_power
+    data.constraints.f_l_mode_margin = margin
+    data.numerics.icc[0] = 22
+
+    result = ConstraintManager.evaluate_constraint(22, data)
+    assert result.symbol == "<="
+    assert result.constraint_value == pytest.approx(separatrix_power)
+    assert result.constraint_bound == pytest.approx(upper_bound)
+    assert constraint_eqns(1, -1, data)[0][0] == pytest.approx(
+        (upper_bound - separatrix_power) / upper_bound
+    )

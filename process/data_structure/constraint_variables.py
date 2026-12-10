@@ -124,9 +124,9 @@ class ConstraintData:
     """
 
     f_l_mode_margin: float = 1.0
-    """Sets the constraint bound of the L-H power threshold limit.
+    """Margin for the L-mode separatrix power limit (constraint 22).
 
-    I.e. p_l_h_threshold_mw / p_plasma_separatrix_mw >= f_l_mode_margin
+    The maximum separatrix power is p_l_h_threshold_mw / f_l_mode_margin.
     """
 
 

@@ -271,7 +271,7 @@ class NumericsData:
             "Resistive TF MVA upper limit                  ",
             "Beam tangency radius upper limit ",
             "Plasma minor radius (a) lower limit  ",
-            "Divertor collisionality upper limit",
+            "L-mode separatrix power upper limit",
             "Conducting shell radius upper limit",
             "⟨β⟩ upper limit                 ",
             "TF peak toroidal field upper limit  ",
@@ -368,7 +368,7 @@ class NumericsData:
     * (19) MVA upper limit (itv 30)
     * (20) Neutral beam tangency radius upper limit (NBI) (itv 33,31,3,13)
     * (21) Plasma minor radius lower limit (itv 32)
-    * (22) Divertor collisionality upper limit (itv 34,43)
+    * (22) Separatrix power upper limit for L-mode
     * (23) Conducting shell to plasma minor radius ratio upper limit
     (itv 104,1,74)
     * (24) Beta upper limit (itv 36,1,2,3,4,6,18)

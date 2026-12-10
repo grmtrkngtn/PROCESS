@@ -21,7 +21,7 @@ There are two separate constraint equations for enforcing the L-H threshold.
 
 ----------------
 
-### Use the full divertor power
+### Use the full separatrix power
 
 There are two constraints that can be used to enforce L-mode or H-mode.
 
@@ -34,16 +34,18 @@ $$
 For example, `f_h_mode_margin = 1.2` ensures that `p_plasma_separatrix_mw` is at least $1.2\times$ greater than the threshold power `p_l_h_threshold_mw`.
 
 
-Constraint 22 (`icc = 22`) is the opposite of constraint 15 and ensures that the power transported through the separatrix is less than or equal to the L-H threshold power. `f_l_mode_margin >= 1.0` can be used to ensure that the threshold power is greater than the separatrix power by some margin.
+For L-mode, use `icc = 22` in place of `icc = 15`. Constraint 22 limits
+separatrix power to the L–H transition threshold divided by the L-mode margin.
 
 $$
-\underbrace{\texttt{p_l_h_threshold_mw}}_{\text{Power from scaling}}  \ge \texttt{f_l_mode_margin} \times \texttt{p_plasma_separatrix_mw} 
+\texttt{p_plasma_separatrix_mw}
+\le \frac{\texttt{p_l_h_threshold_mw}}{\texttt{f_l_mode_margin}}
 $$
 
-For example, `f_l_mode_margin = 1.2` ensures that `p_l_h_threshold_mw` is at least $1.2\times$ greater than the separatrix power `p_plasma_separatrix_mw`.
-
-
-**It is recommended to use the H-mode constraint `icc = 15` at all times unless explicitly trying to enforce L-mode in which case `icc = 22` is used.**
+The default margin of `1.0` sets the limit at the threshold. For example,
+`f_l_mode_margin = 1.2` caps separatrix power at 50 MW when the threshold is
+60 MW. The constraint applies to diverted and non-diverted tokamaks. Select
+the confinement scaling separately using `i_confinement_time`.
 
 -------
 
