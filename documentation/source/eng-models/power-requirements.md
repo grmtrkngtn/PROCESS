@@ -73,7 +73,9 @@ This represents how much energy is charged into or discharged from the PF magnet
 
 ##### 3. Storage system losses | `_pf_loss_storage_j()`
 
-Assuming a fractional inefficiency $k_\text{s}$ in the energy storage system:
+The `IN.DAT` input `f_p_pf_energy_store_loss` sets the fractional energy storage
+loss $k_\text{s}$ for each transfer into or out of storage. It ranges from 0 to 1
+and defaults to 0.1.
 
 $$
 E_{\text{loss},\text{s},n} = k_\text{s} \, \left| \Delta E_n \right|

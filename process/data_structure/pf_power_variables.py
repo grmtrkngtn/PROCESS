@@ -48,7 +48,7 @@ class PFPowerData:
     """Poloidal power usage at time t (MW)"""
 
     f_p_pf_energy_store_loss: float = 0.1
-    """Fraction of PF magnetic energy moved into/out of storage that is lost each time"""
+    """Input fraction of PF magnetic energy lost on each transfer into or out of storage."""
 
     f_p_pf_psu_loss: float = 0.1
     """Fraction of inductive power flow lost in the PF power supplies/converters."""
